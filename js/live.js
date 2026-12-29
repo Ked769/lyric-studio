@@ -76,6 +76,7 @@ function listenToSinger(slice) {
 function hear(slice) {
   if (!show) return;
   if (show.voice) listenToSinger(slice);
+  show.heard = (show.heard || 0) + STEP;
   const notes = show.listener.hear(slice);
   if (show.state === 'waiting' || show.listener.level < .0005) return; // silence says nothing about where we are
   const { place, speed, sure } = show.follower.listen(notes);
@@ -115,7 +116,7 @@ function hud(now) {
   const s = show, quiet = s.listener.level < .0005;
   const word = s.ended ? 'the recording is over' : s.state === 'waiting' ? 'ready. Press space the moment the song starts' : s.state === 'holding' ? 'holding. Press h to go on'
     : quiet ? 'no sound coming in' : s.looking ? 'looking for the place…' : s.sure > .5 ? 'following' : 'not sure, keeping the pace';
-  $('livestate').textContent = word;
+  $('livestate').textContent = s.voice ? word : `${word} (music only)`;
   $('livestate').classList.toggle('bad', s.state === 'following' && (quiet || s.sure <= .5));
   $('liveplace').textContent = `${clock(s.place)} / ${clock(s.duration)}, speed ${s.speed.toFixed(2)}${s.trim ? `, ${s.trim > 0 ? '+' : ''}${s.trim.toFixed(2)}s` : ''}`;
   $('livelevel').style.width = `${clamp(1 + Math.log10(s.listener.level + 1e-5) / 3) * 100}%`;
@@ -170,4 +171,4 @@ addEventListener('keydown', e => { // first in line, so the studio's own keys st
   e.preventDefault(); e.stopImmediatePropagation();
   if (!e.repeat) { show.moved = performance.now(); actions[act](); }
 }, true);
-export const liveNow = () => show && { place: show.place, state: show.state, sure: show.sure, speed: show.speed };
+export const liveNow = () => show && { heard: show.heard, voice: !!show.voice, place: show.place, state: show.state, sure: show.sure, speed: show.speed };

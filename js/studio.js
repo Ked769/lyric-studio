@@ -166,7 +166,7 @@ async function rawSound(buffer) {
   return pcm;
 }
 
-let aligning = 0;
+let aligning = 0, aligningNow = false;
 async function alignVoice() {
   const mine = song, text = $('lyrics').value, turn = ++aligning;
   if (!mine || !text.trim() || mine.aligned?.text === text) return;
@@ -176,6 +176,7 @@ async function alignVoice() {
     if (!(await ask('/api/progress', {})).ready) return;
     const lines = linesToAlign(text, mine.buffer.duration);
     if (!lines.length) return;
+    aligningNow = true;
     const pcm = mine.pcm ||= await rawSound(mine.buffer);
     (async () => { // keep people posted, but don't talk over a render
       while (!done && still()) {
@@ -195,6 +196,8 @@ async function alignVoice() {
     done = true;
     console.error(err);
     if (still()) say(`${howItWent()} (${err.message})`);
+  } finally {
+    if (turn === aligning) aligningNow = false;
   }
 }
 
@@ -384,6 +387,8 @@ function endTapping() {
 async function perform(source) {
   if (!song) return say('load the song first, live mode needs to know it', true);
   if (rendering) return say('wait for the render to finish', true);
+  // Following the singing needs the placed words, and placing them needs the whole processor
+  if (aligningNow) return say('one moment, still placing the words. Live mode needs them to follow the singer', true);
   stop();
   endTapping();
   $('golive').disabled = true;
