@@ -35,3 +35,10 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
   (music alone 4.8 / 8.1 / 19.7), 80% within half a second. Uncut concerts: 80% and 80%.
   Heavier weights are worse. Next: gentler weights, unseen concerts, then into js/follow.js
   with a server call that returns speech sounds for the last 4 seconds.
+
+- In live mode now: /api/speech and /api/hear on the server, hearVoice() in js/follow.js.
+  In real time on a cut-up concert with a stand-in for a vocal mic: words .08 s off when it's in
+  the right place, each voice check .3 s, no backlog.
+- When to jump (rules.py): 95% sure for .3 s beats 90% for 1.5 s on every cut.
+- Don't run it while words are being placed, it starves and runs seconds behind.
+- Still slow after a jump into a part played much faster (about 14 s).

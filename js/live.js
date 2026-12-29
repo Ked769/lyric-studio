@@ -86,10 +86,10 @@ function hear(slice) {
 
 /**
  * Move the picture along. Small corrections happen all the time. A big jump only when the
- * follower is certain and keeps insisting, because songs repeat themselves and somebody
+ * follower is as good as certain, because songs repeat themselves and somebody
  * pressed start for a reason. While we're looking for the place it may jump straight away.
  */
-export const RULES = { sure: .9, patience: 1.5 };
+export const RULES = { sure: .95, patience: .3 };
 export function walk(s, dt, now) {
   s.place += s.speed * dt; // keeps walking between answers, and when there's nothing to go on
   if (s.answer && s.sure > .5) {
