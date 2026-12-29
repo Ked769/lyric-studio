@@ -8,7 +8,9 @@ import { fft } from './fft.js';
 
 export const STEP = .05;
 const SIZE = 16384; // a third of a second at 48 kHz, enough to tell low notes apart
-const SPEEDS = Array.from({ length: 19 }, (_, i) => .8 + i * .025);
+const SPEEDS = Array.from({ length: 25 }, (_, i) => .65 + i * .85 / 24); // live bands rush, drag and slow down on purpose
+const CHANGE = .03;  // chance of nudging the speed, every slice
+const LEAP = 1e-3;   // chance of leaving for the start of some other line. Bands skip and repeat whole parts
 const WIDTH = 24;   // 12 notes that are sounding, 12 that just started
 
 /** Turns sound into notes, one slice at a time. Never looks ahead. */
@@ -67,9 +69,17 @@ export async function learn(buffer, onProgress = () => {}) {
 }
 
 export class Follower {
-  constructor(song) {
+  /** starts: where the lines begin in the recording, in seconds. That's where a band could jump to. */
+  constructor(song, starts = []) {
     this.song = song;
     this.n = song.length / WIDTH;
+    this.doors = new Float64Array(this.n);
+    for (const t of starts) for (let i = Math.max(0, Math.round((t - 1.5) / STEP)); i < Math.min(this.n, (t + 1) / STEP); i++) this.doors[i] += Math.exp(-.5 * ((i * STEP - t + .3) / .4) ** 2);
+    const all = this.doors.reduce((a, b) => a + b, 0) || 1;
+    for (let i = 0; i < this.n; i++) this.doors[i] /= all;
+    this.usual = SPEEDS.map(v => Math.exp(-.5 * ((v - 1) / .12) ** 2));
+    const sum = this.usual.reduce((a, b) => a + b, 0);
+    this.usual = this.usual.map(v => v / sum);
     this.p = SPEEDS.map(() => new Float64Array(this.n));
     this.next = SPEEDS.map(() => new Float64Array(this.n));
     this.like = new Float64Array(this.n);
@@ -89,10 +99,11 @@ export class Follower {
     for (let i = 0; i < n; i++) {
       let dot = 0;
       for (let k = 0, at = i * WIDTH; k < WIDTH; k++) dot += song[at + k] * notes[k];
-      like[i] = Math.exp(dot * 1.8);
+      like[i] = Math.exp(dot * 2.6);
     }
     let total = 0;
     for (const row of p) for (let i = 0; i < n; i++) total += row[i];
+    const leap = LEAP * total;
     const lost = 1e-6 * total / (n * SPEEDS.length); // it could all be wrong, and we're somewhere else
     SPEEDS.forEach((speed, s) => { // everybody walks on at their own speed
       const whole = Math.floor(speed), part = speed - whole, from = p[s], to = next[s];
@@ -101,7 +112,7 @@ export class Follower {
     here.fill(0);
     total = 0;
     for (let s = 0; s < SPEEDS.length; s++) for (let i = 0; i < n; i++) { // and now and then changes it a little
-      const v = (next[s][i] * .96 + ((next[s - 1]?.[i] || 0) + (next[s + 1]?.[i] || 0)) * .02 + lost) * like[i];
+      const v = (next[s][i] * (1 - 2 * CHANGE) + ((next[s - 1]?.[i] || 0) + (next[s + 1]?.[i] || 0)) * CHANGE + lost + leap * this.usual[s] * this.doors[i]) * like[i];
       p[s][i] = v; here[i] += v; total += v;
     }
     let top = 0;

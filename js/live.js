@@ -41,7 +41,7 @@ export async function goLive({ sound, buffer, film, source, say }) {
   node.connect(ears);
 
   show = {
-    film, node, stream, ears, duration: buffer.duration, starts: film.items.map(i => i.start), listener: new Listener(sound.sampleRate), follower: new Follower(learned.get(buffer)),
+    film, node, stream, ears, duration: buffer.duration, starts: film.items.map(i => i.start), listener: new Listener(sound.sampleRate), follower: new Follower(learned.get(buffer), film.items.filter(i => i.kind === 'line').map(i => i.start)),
     state: 'waiting', place: 0, speed: 1, sure: 0, answer: null, away: 0, trim: 0, before: performance.now(), moved: performance.now(),
   };
   ears.port.onmessage = ({ data }) => hear(data);
