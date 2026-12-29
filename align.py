@@ -162,6 +162,38 @@ def listen(pcm):
     return data["letters"].astype(np.float32), data["voice"].astype(np.float32) / 32768
 
 
+# ---- live mode ------------------------------------------------------------
+
+def speech(letters):
+    """
+    What the mouth is doing, ten times a second: 27 numbers, one per letter. "Nothing" is left out
+    and the rest softened, so two people singing the same words look alike even when the
+    model couldn't spell out either of them.
+    """
+    import numpy as np
+    x = letters[:, 4:] / 2
+    x = np.exp(x - x.max(1, keepdims=True))
+    x /= x.sum(1, keepdims=True)
+    n = len(x) // 5
+    return np.sqrt(x[:n * 5].reshape(n, 5, -1).mean(1)).astype("<f4")
+
+
+def speech_of(key):
+    """The recording's own speech sounds. Only works once align() has heard it."""
+    import numpy as np
+    file = CACHE / f"{Path(key).name}.npz"
+    return speech(np.load(file)["letters"].astype(np.float32)) if file.exists() else None
+
+
+def hear_now(pcm):
+    """The last few seconds of a performance, 16 bit mono at 16 kHz. Quick enough to call twice a second."""
+    import numpy as np
+    x = np.frombuffer(pcm, "<i2").astype(np.float32) / 32768
+    x = (x - x.mean()) / (x.std() + 1e-4)
+    logits = model("aligner").run(None, {"input_values": np.append(x, np.zeros(80, np.float32))[None]})[0][0]
+    return speech(logits[:len(x) // 320 // 5 * 5])
+
+
 # ---- 3. lay the words along the sounds ------------------------------------
 
 DIGITS = "zero one two three four five six seven eight nine".split()
@@ -260,6 +292,7 @@ def align(pcm, lines):
     """lines: [{"words": [...], "start": s, "limit": s}]. Returns starts, ends and how sure we are, per word."""
     import numpy as np
     letters, voice = listen(pcm)
+    key = hashlib.sha1(pcm).hexdigest()[:16]
     vocab = json.loads((MODELS / "vocab.json").read_text(encoding="utf8"))
     T = len(letters)
     # "Anything goes": lets the path sit out oohs, ad-libs and the crowd between two lines
@@ -298,7 +331,7 @@ def align(pcm, lines):
         out = [[[round(float(words[n, w][0]), 3), round(float(words[n, w][1]), 3), round(float(np.mean(words[n, w][2])), 2)]
                 for w in range(len(line["words"]))] for n, line in enumerate(lines)]
         snap(out, voice)
-        return {"shift": round(shift, 2), "words": out}
+        return {"shift": round(shift, 2), "words": out, "key": key}
 
     def line_starts(path):
         seen = {}

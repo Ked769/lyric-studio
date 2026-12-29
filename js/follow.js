@@ -56,6 +56,20 @@ export class Listener {
   }
 }
 
+const SOUNDS = 27; // speech sounds per row, ten rows a second. See speech() in align.py
+const VOICE = .7;  // how much the singing counts. More than this and the music's good timing drowns
+
+const level = (rows, middle) => { // compare shapes, not amounts
+  for (let r = 0; r < rows.length; r += SOUNDS) {
+    let size = 1e-6;
+    for (let k = 0; k < SOUNDS; k++) { rows[r + k] -= middle[k]; size += rows[r + k] ** 2; }
+    size = Math.sqrt(size);
+    for (let k = 0; k < SOUNDS; k++) rows[r + k] /= size;
+  }
+  return rows;
+};
+const average = rows => { const m = new Float32Array(SOUNDS), n = rows.length / SOUNDS; for (let i = 0; i < rows.length; i++) m[i % SOUNDS] += rows[i] / n; return m; };
+
 /** The whole recording as notes, to compare against. */
 export async function learn(buffer, onProgress = () => {}) {
   const hop = Math.round(buffer.sampleRate * STEP), n = Math.floor(buffer.length / hop), ears = new Listener(buffer.sampleRate);
@@ -91,6 +105,31 @@ export class Follower {
     this.p.forEach((row, s) => {
       const speed = Math.exp(-.5 * ((SPEEDS[s] - 1) / .08) ** 2);
       for (let i = 0; i < this.n; i++) row[i] = speed * (place === null ? 1 : Math.exp(-.5 * ((i * STEP - place) / doubt) ** 2) + 1e-9);
+    });
+  }
+  /** How the recording is sung. Verses often share their chords, and then only this can tell them apart. */
+  learnVoice(rows) { if (rows.length) { this.voice = level(rows.slice(), average(rows)); this.usualVoice = null; this.heard = 0; } }
+  /** New rows of singing, oldest first. The last one ended this many seconds ago. */
+  hearVoice(rows, ago) {
+    if (!this.voice || !rows.length) return;
+    const count = rows.length / SOUNDS, total = this.voice.length / SOUNDS, { n, p } = this, now = average(rows);
+    // every microphone and singer has a colour of its own, so get used to it over 20 seconds or so
+    this.heard += 1;
+    this.usualVoice ||= new Float32Array(SOUNDS);
+    for (let k = 0; k < SOUNDS; k++) this.usualVoice[k] += (now[k] - this.usualVoice[k]) / Math.min(this.heard, 40);
+    level(rows, this.usualVoice);
+    const like = [];
+    for (let r = 0; r < count; r++) {
+      const row = like[r] = new Float32Array(total);
+      for (let i = 0; i < total; i++) { let dot = 0; for (let k = 0; k < SOUNDS; k++) dot += rows[r * SOUNDS + k] * this.voice[i * SOUNDS + k]; row[i] = dot; }
+    }
+    p.forEach((from, s) => {
+      const back = like.map((_, r) => Math.round((ago + (count - 1 - r) * .1 + .05) * SPEEDS[s] / STEP));
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let r = 0; r < count; r++) { const at = (i - back[r]) >> 1; if (at >= 0 && at < total) sum += like[r][at]; }
+        from[i] *= Math.exp(sum * VOICE);
+      }
     });
   }
   /** One slice of notes in. Out: seconds into the song, speed, and how sure we are, 0 to 1. */

@@ -388,7 +388,7 @@ async function perform(source) {
   endTapping();
   $('golive').disabled = true;
   try {
-    await goLive({ sound, buffer: song.buffer, film, source, say });
+    await goLive({ sound, buffer: song.buffer, film, source, say, key: song.aligned?.key });
     say('ready');
   } catch (err) {
     console.error(err);

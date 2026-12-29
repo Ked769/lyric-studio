@@ -21,9 +21,10 @@ export async function listInputs() {
 }
 
 /** source: { file: AudioBuffer } to pretend with a recording, or { device: id } for a microphone. */
-export async function goLive({ sound, buffer, film, source, say }) {
+export async function goLive({ sound, buffer, film, source, say, key }) {
   if (show) return;
   if (!learned.has(buffer)) learned.set(buffer, await learn(buffer, p => say(`learning the song… ${Math.round(p * 100)}%`)));
+  const singing = key ? await post('/api/speech', JSON.stringify({ key })).catch(() => null) : null;
   await sound.resume();
   await sound.audioWorklet.addModule(new URL('./ears.js', import.meta.url));
 
@@ -44,6 +45,7 @@ export async function goLive({ sound, buffer, film, source, say }) {
     film, node, stream, ears, duration: buffer.duration, starts: film.items.map(i => i.start), listener: new Listener(sound.sampleRate), follower: new Follower(learned.get(buffer), film.items.filter(i => i.kind === 'line').map(i => i.start)),
     state: 'waiting', place: 0, speed: 1, sure: 0, answer: null, away: 0, trim: 0, before: performance.now(), moved: performance.now(),
   };
+  if (singing?.length) { show.follower.learnVoice(singing); show.voice = { recent: new Int16Array(16000 * 4), filled: 0, clock: 0, used: 0, busy: false }; }
   ears.port.onmessage = ({ data }) => hear(data);
   if (source.file) { node.onended = () => { if (show) show.ended = true; }; node.start(); }
   $('live').hidden = false;
@@ -52,8 +54,28 @@ export async function goLive({ sound, buffer, film, source, say }) {
   requestAnimationFrame(frame);
 }
 
+const post = async (path, body) => new Float32Array(await (await fetch(path, { method: 'POST', body })).arrayBuffer());
+
+/** Keep the last four seconds at 16 kHz, and ask the server twice a second what was being sung. */
+function listenToSinger(slice) {
+  const v = show.voice, n = 800, k = slice.length / n;
+  v.recent.copyWithin(0, n);
+  for (let i = 0; i < n; i++) { let sum = 0; for (let j = 0; j < k; j++) sum += slice[i * k + j]; v.recent[v.recent.length - n + i] = clamp(sum / k, -1, 1) * 32767; }
+  v.filled++; v.clock += STEP;
+  if (v.busy || v.filled < 40 || v.clock - (v.asked || 0) < .5) return;
+  const mine = show, asked = v.asked = v.clock;
+  v.busy = true;
+  post('/api/hear', v.recent.slice()).then(rows => {
+    if (show !== mine || mine.state !== 'following') return;
+    // The newest third of a second is still half a sound, leave it for next time. And never use anything twice.
+    const all = rows.length / 27, upTo = all - 3, first = Math.max(0, all - Math.round((asked - v.used) * 10));
+    if (upTo > first) { mine.follower.hearVoice(rows.slice(first * 27, upTo * 27), v.clock - asked + .3); v.used = asked - .3; }
+  }).catch(() => {}).finally(() => { v.busy = false; });
+}
+
 function hear(slice) {
   if (!show) return;
+  if (show.voice) listenToSinger(slice);
   const notes = show.listener.hear(slice);
   if (show.state === 'waiting' || show.listener.level < .0005) return; // silence says nothing about where we are
   const { place, speed, sure } = show.follower.listen(notes);
@@ -104,6 +126,7 @@ function hud(now) {
 /** Somebody who can hear the band says we're here. Believe them, and listen on from there. */
 function put(place, doubt) {
   show.follower.start(place, doubt);
+  if (show.voice) show.voice.used = Math.max(show.voice.used, show.voice.clock - .5);
   show.answer = null; show.sure = 0; show.away = 0; show.looking = place === null;
   if (place !== null) show.place = clamp(place, 0, show.duration - .05);
   show.state = 'following';

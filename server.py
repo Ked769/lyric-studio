@@ -207,6 +207,14 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_numbers(self, array):
+        body = b"" if array is None else array.tobytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_POST(self):
         # Only our own page may ask for things. Without this, any site open in
         # another tab could make this machine download stuff.
@@ -230,6 +238,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if not align.ready():
                     raise Oops("The voice aligner isn't installed.")
                 self.reply(200, align.align(pcm, ask["lines"]) or {"words": None})
+            elif path.path == "/api/speech":  # the recording's speech sounds, for live mode
+                found = align.speech_of(json.loads(self.rfile.read(size))["key"]) if align.ready() else None
+                self.send_numbers(found)
+            elif path.path == "/api/hear":    # what's being sung right now
+                self.send_numbers(align.hear_now(self.rfile.read(min(size, 16000 * 2 * 10))) if align.ready() else None)
             elif path.path == "/api/progress":
                 self.rfile.read(size)
                 self.reply(200, {"ready": align.ready(), "progress": max(align.progress.values(), default=None)})
