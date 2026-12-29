@@ -19,3 +19,7 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
 
 - The same word finder on an isolated voice, standing in for a singer's microphone.
 - Score on concerts not used for tuning: ruqNB19bE-s (cut up), a3EhM8cRNS4, J9_oUMZQRaI.
+
+- Same word finder on an isolated voice (90% voice, 10% band, like a stage mic): when it's sure,
+  it's in the right place about 90% of the time, against about 60% from the full mix. It's only
+  sure a quarter of the time. So: ignore it when unsure, believe it when sure.
