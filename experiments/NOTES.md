@@ -23,3 +23,11 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
 - Same word finder on an isolated voice (90% voice, 10% band, like a stage mic): when it's sure,
   it's in the right place about 90% of the time, against about 60% from the full mix. It's only
   sure a quarter of the time. So: ignore it when unsure, believe it when sure.
+
+- Why it takes so long after some cuts: the verses share the same chords, so the music at the
+  wrong verse matches almost as well (1.01 against 1.05). Only the singing can tell.
+- Much better than spelling out words: compare the speech sounds the live singer makes with the
+  speech sounds in the studio vocal (letters.npz from align.py, "nothing" removed, softened).
+  Starting from scratch with the last 4 seconds, it finds the right place 66% of the time on the
+  mic and 54% from the full mix. Spelled-out words: 29% and 20%.
+- The scripts here (prep, cut, hear, words, join, mic, phon) expect recordings in songs/test.
