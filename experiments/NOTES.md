@@ -15,10 +15,7 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
 - Finding the sung words in any order, from the full band mix: right line only 20% of the time
   (guessing is 2%). When it's sure it's right about 60%. Adding it to the music barely helped.
 
-## Next
-
-- The same word finder on an isolated voice, standing in for a singer's microphone.
-- Score on concerts not used for tuning: ruqNB19bE-s (cut up), a3EhM8cRNS4, J9_oUMZQRaI.
+## Then
 
 - Same word finder on an isolated voice (90% voice, 10% band, like a stage mic): when it's sure,
   it's in the right place about 90% of the time, against about 60% from the full mix. It's only
@@ -46,3 +43,14 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
   the singing too. Recovers in 2 / 23 / 17 s. So repeats of similar verses are still the weak spot.
 - The page only got 33% there: it began 2.5 s out and never fixed it. Small gaps now get
   corrected at 60% sure.
+- That wasn't why. Even started exactly right, it got pulled to another verse within 3 seconds.
+  Now a key press is trusted: no jumping at first, slowly allowed over 15 seconds.
+- The page on the unseen, cut-up concert, in real time, full band mix, no vocal mic:
+  within 2 s half the time, and the three cuts take 66 / 33 / 23 s. On the practice concert with
+  a stand-in for a vocal mic: 73% right, 6 / 11 / 15 s (before the last three changes).
+
+## Next
+
+- Run the practice concert again with the current rules, and an unseen one with the stand-in mic.
+- The page does worse than fuse.py on the same concert (35-50% against 57%). Find out why.
+- Verses with the same chords and tune are the hard part. A real vocal mic should help most.

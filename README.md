@@ -92,6 +92,9 @@ is the band.
 | ↑ ↓ | words a bit earlier / later |
 | esc | leave |
 
+It listens to the music and to the singing, so wait until every word has been placed before
+going live. A feed of just the singer's microphone helps it most.
+
 It has to be a song played close to the recording. Loud crowds and skipped parts can throw it
 off, so somebody should have a hand on the arrow keys.
 

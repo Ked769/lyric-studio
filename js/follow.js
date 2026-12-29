@@ -11,6 +11,7 @@ const SIZE = 16384; // a third of a second at 48 kHz, enough to tell low notes a
 const SPEEDS = Array.from({ length: 25 }, (_, i) => .65 + i * .85 / 24); // live bands rush, drag and slow down on purpose
 const CHANGE = .03;  // chance of nudging the speed, every slice
 const LEAP = 1e-3;   // chance of leaving for the start of some other line. Bands skip and repeat whole parts
+const TRUST = 15;    // seconds before we start doubting whoever pressed the key
 const WIDTH = 24;   // 12 notes that are sounding, 12 that just started
 
 /** Turns sound into notes, one slice at a time. Never looks ahead. */
@@ -104,8 +105,9 @@ export class Follower {
   start(place, doubt = 1.5) {
     this.p.forEach((row, s) => {
       const speed = Math.exp(-.5 * ((SPEEDS[s] - 1) / .08) ** 2);
-      for (let i = 0; i < this.n; i++) row[i] = speed * (place === null ? 1 : Math.exp(-.5 * ((i * STEP - place) / doubt) ** 2) + 1e-9);
+      for (let i = 0; i < this.n; i++) row[i] = speed * (place === null ? 1 : Math.exp(-.5 * ((i * STEP - place) / doubt) ** 2) + 1e-14);
     });
+    this.trust = place === null ? 0 : TRUST; // a person said so, and people can hear the difference between verses
   }
   /** How the recording is sung. Verses often share their chords, and then only this can tell them apart. */
   learnVoice(rows) { if (rows.length) { this.voice = level(rows.slice(), average(rows)); this.usualVoice = null; this.heard = 0; } }
@@ -142,8 +144,10 @@ export class Follower {
     }
     let total = 0;
     for (const row of p) for (let i = 0; i < n; i++) total += row[i];
-    const leap = LEAP * total;
-    const lost = 1e-6 * total / (n * SPEEDS.length); // it could all be wrong, and we're somewhere else
+    this.trust = Math.max(0, this.trust - STEP);
+    const free = (1 - this.trust / TRUST) ** 4; // leaving is out of the question at first, then slowly less so
+    const leap = LEAP * total * free;
+    const lost = 1e-6 * free * total / (n * SPEEDS.length); // it could all be wrong, and we're somewhere else
     SPEEDS.forEach((speed, s) => { // everybody walks on at their own speed
       const whole = Math.floor(speed), part = speed - whole, from = p[s], to = next[s];
       for (let i = 0; i < n; i++) to[i] = (i >= whole ? from[i - whole] * (1 - part) : 0) + (i > whole ? from[i - whole - 1] * part : 0);
