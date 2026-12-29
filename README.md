@@ -76,6 +76,25 @@ Four seconds without singing turns into a breakdown on its own. Long ones get cu
 music changes. Moire, tunnel, automaton and kaleidoscope are fast and high-contrast, so avoid them if
 the video is for people sensitive to flicker.
 
+## Live mode (early)
+
+The lyrics follow a band playing the song. Load the studio recording first, since that's what
+it compares the band with, then press "go live" and pick a sound input. A feed from the mixing
+desk works far better than a laptop microphone. "Try with a recording" pretends an audio file
+is the band.
+
+| key | |
+| --- | --- |
+| space | the song starts now |
+| ← → | previous / next line, when it's in the wrong place |
+| h | hold still, and h again to go on |
+| f | find the place, when you're somewhere in the middle |
+| ↑ ↓ | words a bit earlier / later |
+| esc | leave |
+
+It has to be a song played close to the recording. Loud crowds and skipped parts can throw it
+off, so somebody should have a hand on the arrow keys.
+
 ## Where things are
 
 | file | what's in it |
@@ -93,6 +112,7 @@ the video is for people sensitive to flicker.
 | `js/focus.js` | listening to one frequency range, finding the hits |
 | `js/audio.js` | beats, drums, melody, loudness |
 | `js/scenes.js`, `js/words.js` | cell backgrounds, and which words bring them up |
+| `js/live.js`, `js/follow.js`, `js/ears.js` | live mode: the screen and keys, finding the place, the microphone |
 | `js/render.js`, `js/worker.js`, `js/mp4.js` | making the video file, on several cores at once |
 | `js/studio.js` | the page |
 | `server.py` | yt-dlp, lyric lookup, captions, saving renders |

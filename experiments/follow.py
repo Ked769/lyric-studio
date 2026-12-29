@@ -8,6 +8,18 @@ It never gets to look ahead: listen() is fed one slice, and answers before the n
 How: compare which notes are ringing (chroma) and what just got struck with every moment of the
 recording, and keep a probability for every possible (place in the song, speed). A band moves
 through a song forwards at a fairly steady speed, and that rules out nearly everything.
+
+What came out, with one studio recording against two concerts of the same song, counting the
+.15 s that microphone, computer and screen would add:
+
+    clean live recording     half the words within 34 ms, 97% within .3 s, 1% over a second off
+    same, crowd noise -10 dB about the same
+    same, noise as loud      69% within .3 s, 27% over a second off
+    recorded from the crowd  half within 50 ms, 80% within .3 s, 19% over a second off,
+                             and it took 40 s to settle at the start
+
+Two concerts is not many. Steady (below) was meant to hide wrong jumps. It hardly mattered on
+the clean recording and made the crowd one worse, so it's off.
 """
 import numpy as np
 
@@ -73,7 +85,38 @@ class Follower:
         return place, speed, float(here[max(0, top - 20):top + 21].sum())
 
 
-def follow(song, live, delay=.1, **how):
+class Steady:
+    """
+    What goes on the screen. The follower changes its mind now and then, for a second, and an
+    audience would see that. So keep going at the current speed, drift towards the answer when
+    it's close, and only jump if it has insisted on the same other place for a while.
+    """
+    def __init__(self, patience=2., sure=.9):
+        self.place, self.speed, self.waiting, self.other = None, 1., 0, 0.
+        self.patience, self.sure = patience / STEP, sure
+
+    def show(self, place, speed, sure):
+        if self.place is None:
+            self.place, self.speed = place, speed
+            return self.place
+        self.place += self.speed * STEP
+        off = place - self.place
+        if abs(off) < 1:
+            self.waiting = 0
+            if sure > .5:
+                self.place += off * .25
+                self.speed += (speed - self.speed) * .1
+        elif sure > self.sure and abs(place - self.other - STEP * speed) < .3:
+            self.waiting += 1
+            if self.waiting > self.patience:
+                self.place, self.speed, self.waiting = place, speed, 0
+        else:
+            self.waiting = 0
+        self.other = place
+        return self.place
+
+
+def follow(song, live, delay=.1, steady=False, **how):
     """
     Plays a performance to the follower. Returns, for every slice, what a screen would show then:
     the answer is already `delay` old when it gets there (microphone, computing, screen), so it's
@@ -81,5 +124,8 @@ def follow(song, live, delay=.1, **how):
     """
     f, late = Follower(song, **how), int(round(delay / STEP))
     heard = [f.listen(s) for s in live]
+    if steady:
+        screen = Steady()
+        heard = [(screen.show(p, v, c), v, c) for p, v, c in heard]
     shown = [(0., 1., 0.)] * late + [(p + v * delay, v, c) for p, v, c in heard]
     return np.array(shown[:len(live)])

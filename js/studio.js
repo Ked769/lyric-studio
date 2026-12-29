@@ -4,6 +4,7 @@ import { DEMO, makeDemoSong } from './demo.js';
 import { createFilm } from './film.js';
 import { focusOn, RANGES } from './focus.js';
 import { drawWord, measure, STYLES } from './letters.js';
+import { goLive, listInputs } from './live.js';
 import { buildTimeline, isTimed, linesToAlign, parse, readLyrics, stamp } from './lyrics.js';
 import { profileOf } from './profile.js';
 import { renderVideo, SHAPES } from './render.js';
@@ -52,7 +53,7 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [] 
   shuffle = saved?.shuffle || 0; nudge = saved?.nudge || 0; only = new Set((saved?.only || []).filter(n => STYLES[n])); $('snap').checked = saved?.snap ?? true;
   setRange(saved?.range || 'bass', saved?.low, saved?.high);
   await listenToRange();
-  for (const b of ['play', 'tap', 'render', 'shuffle']) $(b).disabled = false;
+  for (const b of ['play', 'tap', 'render', 'shuffle', 'golive']) $(b).disabled = false;
   rebuild();
   if (!$('lyrics').value.trim()) say('no lyrics found. Paste some in, then use tap timing');
   else if (!isTimed($('lyrics').value)) say('these lyrics have no timing yet. Use tap timing');
@@ -377,6 +378,31 @@ function endTapping() {
   changed();
   say(count < lines.length ? `timed ${count} of ${lines.length} lines` : 'all lines timed');
 }
+
+// ---- live (live.js does the work) ----
+
+async function perform(source) {
+  if (!song) return say('load the song first, live mode needs to know it', true);
+  if (rendering) return say('wait for the render to finish', true);
+  stop();
+  endTapping();
+  $('golive').disabled = true;
+  try {
+    await goLive({ sound, buffer: song.buffer, film, source, say });
+    say('ready');
+  } catch (err) {
+    console.error(err);
+    say(err.name === 'NotAllowedError' ? 'the browser blocked the microphone. Allow it next to the address bar' : err.name === 'NotFoundError' ? 'no microphone found' : err.message, true);
+  }
+  $('golive').disabled = false;
+}
+$('golive').onclick = () => perform({ device: $('input').value });
+$('pretend').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (file) perform({ file: await sound.decodeAudioData(await file.arrayBuffer()) });
+};
+listInputs();
 
 // ---- rendering ----
 

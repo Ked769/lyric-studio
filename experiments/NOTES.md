@@ -1,0 +1,21 @@
+# Live following: where this stands
+
+Goal: follow a band through skipped parts, repeats and tempo changes, relying on the singing
+more than on the studio recording's timing.
+
+Test material (in songs/test, not in git): nine concerts of one song, lined up offline, and a
+concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 1.2.
+
+## Found so far
+
+- Music only, settings before this: right place 62% of the time on the cut-up one, and
+  9 / 14 / 25 seconds to recover after the three cuts.
+- Letting it jump to line starts (1e-3), tempo .65 to 1.5, trusting the sound more (2.6 instead
+  of 1.8): 74%, and 5 / 8 / 20 seconds. Uncut concerts got slightly better too (75 to 78%, 73 to 75%).
+- Finding the sung words in any order, from the full band mix: right line only 20% of the time
+  (guessing is 2%). When it's sure it's right about 60%. Adding it to the music barely helped.
+
+## Next
+
+- The same word finder on an isolated voice, standing in for a singer's microphone.
+- Score on concerts not used for tuning: ruqNB19bE-s (cut up), a3EhM8cRNS4, J9_oUMZQRaI.

@@ -1,0 +1,118 @@
+// Follows a performance of a song we already have a recording of.
+//
+// Twenty times a second it compares what's ringing right now with every moment of the
+// recording, and keeps a probability for every (place in the song, speed). Bands move forwards
+// at a fairly steady speed, which rules out nearly everything. experiments/follow.py is where
+// this was tried out, with the numbers.
+import { fft } from './fft.js';
+
+export const STEP = .05;
+const SIZE = 16384; // a third of a second at 48 kHz, enough to tell low notes apart
+const SPEEDS = Array.from({ length: 19 }, (_, i) => .8 + i * .025);
+const WIDTH = 24;   // 12 notes that are sounding, 12 that just started
+
+/** Turns sound into notes, one slice at a time. Never looks ahead. */
+export class Listener {
+  constructor(rate) {
+    this.sound = new Float32Array(SIZE);
+    this.last = new Float32Array(12);
+    this.loudest = .02;
+    this.level = 0;
+    this.re = new Float32Array(SIZE); this.im = new Float32Array(SIZE);
+    // leans towards what's newest
+    this.window = Float32Array.from({ length: SIZE }, (_, i) => Math.sin(Math.PI / 2 * i / SIZE) * (.3 + .7 * i / SIZE));
+    this.bins = [];
+    for (let k = 1; k < SIZE / 2; k++) {
+      const hz = k * rate / SIZE;
+      if (hz > 80 && hz < 2500) this.bins.push([k, ((Math.round(12 * Math.log2(hz / 440)) % 12) + 12) % 12]);
+    }
+  }
+  hear(slice) {
+    this.sound.copyWithin(0, slice.length);
+    this.sound.set(slice, SIZE - slice.length);
+    let sum = 0;
+    for (const v of slice) sum += v * v;
+    this.level = Math.sqrt(sum / slice.length);
+    // every microphone is set differently, so measure against the loudest it's been lately
+    this.loudest = Math.max(.002, this.loudest * .9985, this.level);
+    const gain = .12 / this.loudest;
+    for (let i = 0; i < SIZE; i++) { this.re[i] = this.sound[i] * this.window[i] * gain; this.im[i] = 0; }
+    fft(this.re, this.im);
+    const tones = new Float32Array(12), out = new Float32Array(WIDTH);
+    for (const [k, note] of this.bins) tones[note] += Math.log1p(Math.hypot(this.re[k], this.im[k]) * 1.5);
+    const low = Math.min(...tones);
+    let a = 1e-6, b = 1e-6;
+    for (let n = 0; n < 12; n++) {
+      out[n] = tones[n] - low;
+      out[n + 12] = Math.max(0, tones[n] - this.last[n]);
+      a += out[n] ** 2; b += out[n + 12] ** 2;
+      this.last[n] = this.last[n] * .6 + tones[n] * .4;
+    }
+    a = Math.sqrt(a); b = Math.sqrt(b);
+    for (let n = 0; n < 12; n++) { out[n] /= a; out[n + 12] *= .6 / b; }
+    return out;
+  }
+}
+
+/** The whole recording as notes, to compare against. */
+export async function learn(buffer, onProgress = () => {}) {
+  const hop = Math.round(buffer.sampleRate * STEP), n = Math.floor(buffer.length / hop), ears = new Listener(buffer.sampleRate);
+  const L = buffer.getChannelData(0), R = buffer.getChannelData(buffer.numberOfChannels > 1 ? 1 : 0), slice = new Float32Array(hop), song = new Float32Array(n * WIDTH);
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < hop; k++) slice[k] = (L[i * hop + k] + R[i * hop + k]) / 2;
+    song.set(ears.hear(slice), i * WIDTH);
+    if (i % 100 === 0) { onProgress(i / n); await new Promise(r => setTimeout(r)); }
+  }
+  return song;
+}
+
+export class Follower {
+  constructor(song) {
+    this.song = song;
+    this.n = song.length / WIDTH;
+    this.p = SPEEDS.map(() => new Float64Array(this.n));
+    this.next = SPEEDS.map(() => new Float64Array(this.n));
+    this.like = new Float64Array(this.n);
+    this.here = new Float64Array(this.n);
+    this.start(0);
+  }
+  /** We're about here, give or take. With place = null: no idea, could be anywhere. */
+  start(place, doubt = 1.5) {
+    this.p.forEach((row, s) => {
+      const speed = Math.exp(-.5 * ((SPEEDS[s] - 1) / .08) ** 2);
+      for (let i = 0; i < this.n; i++) row[i] = speed * (place === null ? 1 : Math.exp(-.5 * ((i * STEP - place) / doubt) ** 2) + 1e-9);
+    });
+  }
+  /** One slice of notes in. Out: seconds into the song, speed, and how sure we are, 0 to 1. */
+  listen(notes) {
+    const { n, song, like, here, p, next } = this;
+    for (let i = 0; i < n; i++) {
+      let dot = 0;
+      for (let k = 0, at = i * WIDTH; k < WIDTH; k++) dot += song[at + k] * notes[k];
+      like[i] = Math.exp(dot * 1.8);
+    }
+    let total = 0;
+    for (const row of p) for (let i = 0; i < n; i++) total += row[i];
+    const lost = 1e-6 * total / (n * SPEEDS.length); // it could all be wrong, and we're somewhere else
+    SPEEDS.forEach((speed, s) => { // everybody walks on at their own speed
+      const whole = Math.floor(speed), part = speed - whole, from = p[s], to = next[s];
+      for (let i = 0; i < n; i++) to[i] = (i >= whole ? from[i - whole] * (1 - part) : 0) + (i > whole ? from[i - whole - 1] * part : 0);
+    });
+    here.fill(0);
+    total = 0;
+    for (let s = 0; s < SPEEDS.length; s++) for (let i = 0; i < n; i++) { // and now and then changes it a little
+      const v = (next[s][i] * .96 + ((next[s - 1]?.[i] || 0) + (next[s + 1]?.[i] || 0)) * .02 + lost) * like[i];
+      p[s][i] = v; here[i] += v; total += v;
+    }
+    let top = 0;
+    for (let i = 0; i < n; i++) if (here[i] > here[top]) top = i;
+    let mass = 0, place = 0, speed = 0, sure = 0;
+    for (let i = Math.max(0, top - 6); i < Math.min(n, top + 7); i++) {
+      mass += here[i]; place += here[i] * i;
+      for (let s = 0; s < SPEEDS.length; s++) speed += p[s][i] * SPEEDS[s];
+    }
+    for (let i = Math.max(0, top - 20); i < Math.min(n, top + 21); i++) sure += here[i];
+    for (const row of p) for (let i = 0; i < n; i++) row[i] /= total;
+    return { place: (place / mass + 1) * STEP, speed: speed / mass, sure: sure / total };
+  }
+}

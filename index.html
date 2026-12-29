@@ -29,6 +29,12 @@
       <span id="clock">0:00 / 0:00</span>
       <span id="status" role="status"></span>
     </div>
+    <div class="row">
+      <label for="input">live</label>
+      <select id="input"></select>
+      <button id="golive" disabled>go live</button>
+      <label class="button">try with a recording<input id="pretend" type="file" accept="audio/*,video/mp4" hidden></label>
+    </div>
   </section>
 
   <aside>
@@ -89,6 +95,24 @@
   </div>
   <div id="shelf"></div>
 </dialog>
+<div id="live" hidden>
+  <canvas id="livestage"></canvas>
+  <div id="livehud">
+    <div class="row"><span id="livestate" role="status"></span><span class="spacer"></span><span id="liveplace"></span></div>
+    <div id="livemeter"><div id="livelevel"></div></div>
+    <div class="row">
+      <button data-do="start">start (space)</button>
+      <button data-do="back">← line</button>
+      <button data-do="next">line →</button>
+      <button data-do="hold">hold (h)</button>
+      <button data-do="find">find the place (f)</button>
+      <button data-do="earlier">earlier ↑</button>
+      <button data-do="later">later ↓</button>
+      <span class="spacer"></span>
+      <button data-do="leave">leave (esc)</button>
+    </div>
+  </div>
+</div>
 <script type="module" src="js/studio.js"></script>
 </body>
 </html>
