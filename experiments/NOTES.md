@@ -31,3 +31,7 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
   Starting from scratch with the last 4 seconds, it finds the right place 66% of the time on the
   mic and 54% from the full mix. Spelled-out words: 29% and 20%.
 - The scripts here (prep, cut, hear, words, join, mic, phon) expect recordings in songs/test.
+- Fused into the follower (fuse.py), voice weight 1: cuts recover in 2.7 / 12 / 2.2 s on the mic
+  (music alone 4.8 / 8.1 / 19.7), 80% within half a second. Uncut concerts: 80% and 80%.
+  Heavier weights are worse. Next: gentler weights, unseen concerts, then into js/follow.js
+  with a server call that returns speech sounds for the last 4 seconds.
