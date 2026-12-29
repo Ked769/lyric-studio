@@ -95,7 +95,8 @@ export function walk(s, dt, now) {
   if (s.answer && s.sure > .5) {
     const there = s.answer.place + (LAG + s.trim + (now - s.answer.at) / 1000) * s.answer.speed, off = there - s.place;
     if (Math.abs(off) < .8) { s.place += off * Math.min(1, dt * 4); s.speed += (s.answer.speed - s.speed) * Math.min(1, dt * 2); s.away = 0; s.looking = false; }
-    else if (s.looking ? s.sure > .8 : s.sure > RULES.sure) { if ((s.away += dt) > (s.looking ? .5 : RULES.patience)) { s.place = there; s.speed = s.answer.speed; s.away = 0; s.looking = false; } }
+    else if (s.sure > (s.looking ? .8 : Math.abs(off) < 5 ? .6 : RULES.sure)) { // a few seconds out isn't another verse, it's just wrong
+      if ((s.away += dt) > (s.looking ? .5 : RULES.patience)) { s.place = there; s.speed = s.answer.speed; s.away = 0; s.looking = false; } }
     else s.away = 0;
   } else s.away = 0;
   s.place = clamp(s.place, 0, s.duration - .05);
@@ -133,7 +134,7 @@ function put(place, doubt) {
   show.state = 'following';
 }
 const actions = {
-  start: () => { show.speed = 1; put(0, 1); },
+  start: () => { show.speed = 1; put(0, 2); }, // nobody hits the key exactly on time
   find: () => put(null),
   next: () => { const t = show.starts.find(t => t > show.place + .15); if (t !== undefined) put(t, .7); },
   back: () => { const t = show.starts.findLast(t => t < show.place - .6); put(t ?? 0, .7); },

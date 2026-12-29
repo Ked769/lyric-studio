@@ -42,3 +42,7 @@ concert cut up on purpose: a skip, a repeat at .85 speed, then a faster part at 
 - When to jump (rules.py): 95% sure for .3 s beats 90% for 1.5 s on every cut.
 - Don't run it while words are being placed, it starves and runs seconds behind.
 - Still slow after a jump into a part played much faster (about 14 s).
+- Unseen concert, cut up, full band mix: right place 36% before, 54% with music alone, 57% with
+  the singing too. Recovers in 2 / 23 / 17 s. So repeats of similar verses are still the weak spot.
+- The page only got 33% there: it began 2.5 s out and never fixed it. Small gaps now get
+  corrected at 60% sure.
