@@ -1,0 +1,5 @@
+songs/
+renders/
+__pycache__/
+models/
+.claude/

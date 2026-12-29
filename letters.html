@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Letter sheet</title>
+<style>
+  body { margin: 0; padding: 20px; background: #15131b; color: #aaa49a; font: 13px ui-monospace, Consolas, monospace; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  canvas { display: block; width: 100%; } figure { margin: 0; } figcaption { padding-top: 4px; }
+  input { font: inherit; width: 100%; max-width: 480px; padding: 8px; margin-bottom: 18px; background: #0d0b14; color: #fff3dc; border: 1px solid #444; }
+</style>
+<input value="Rough Jazz 42" aria-label="Text to show">
+<main></main>
+<script type="module">
+// Every style with the same words, for checking shapes after editing glyphs.js, pens.js or fonts.js.
+// letters.html#ABCDEFG starts with that text.
+import { STYLES, clean, drawWord, measure } from './js/letters.js';
+const input = document.querySelector('input'), main = document.querySelector('main');
+if (location.hash) input.value = decodeURIComponent(location.hash.slice(1));
+const look = { ink: '#07060b', fg: '#fff3dc', face: '#fff3dc', a: '#ff4f2e', b: '#ffbe3d', c: '#35c4b5', t: 1, seed: 5, beat: 0 };
+function show() {
+  main.replaceChildren(...Object.entries(STYLES).map(([name, style], i) => {
+    const fig = document.createElement('figure'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
+    c.width = 560; c.height = 190;
+    const rows = input.value.split(/\s+/).map(clean).filter(Boolean), ctx = c.getContext('2d');
+    ctx.fillStyle = '#201d29'; ctx.fillRect(0, 0, 560, 190);
+    const h = Math.min(...rows.map(r => 500 / measure(name, r)), 150 / (rows.length * 1.3));
+    rows.forEach((r, j) => drawWord(ctx, name, r, 28, 95 + (j - rows.length / 2) * h * 1.35 + h * .17, h, look));
+    cap.textContent = `${i + 1} ${name}: ${style.moods.join(', ')}`;
+    fig.append(c, cap);
+    return fig;
+  }));
+}
+input.oninput = show;
+show();
+</script>
+</html>

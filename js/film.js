@@ -1,0 +1,234 @@
+// Puts one frame together: background, then words, or a breakdown when nobody sings.
+//
+// The one rule: draw(ctx, W, H, t) only depends on t. Nothing is remembered from the
+// frame before. That's why scrubbing works, and why the video matches the preview.
+import { BREAKS } from './breaks.js';
+import { drawGrid } from './grid.js';
+import { arrange } from './layout.js';
+import { clean, drawWord, measure, STYLES } from './letters.js';
+import { ACTS } from './meaning.js';
+import { clamp, easeOut, hash, lerp, mix, pick, spring } from './paint.js';
+
+const LEAD = .045; // a touch early, because a word that's exactly on time already feels late
+
+// How a word arrives, 0 to 1. One kind per line, picked by the line.
+const ARRIVALS = [
+  () => {},
+  (ctx, k, h) => ctx.translate(0, (1 - k) * h * .7),
+  (ctx, k, h) => ctx.translate(0, (k - 1) * h * .7),
+  (ctx, k, h) => ctx.translate((k - 1) * h * 1.2, 0),
+  (ctx, k) => { const s = lerp(1.9, 1, k); ctx.scale(s, s); },
+  (ctx, k) => { ctx.rotate((1 - k) * -.5); ctx.scale(lerp(.5, 1, k), lerp(.5, 1, k)); },
+  (ctx, k) => ctx.scale(1, lerp(.05, 1, k)),
+];
+// And how a line leaves
+const EXITS = [
+  (ctx, k, W, H) => { ctx.scale(1 + k * .16, 1 + k * .16); },
+  (ctx, k, W, H) => { ctx.translate(0, -k * k * H * .16); },
+  (ctx, k, W, H) => { ctx.translate(k * k * W * .14, 0); ctx.transform(1, 0, -k * .3, 1, 0, 0); },
+  (ctx, k, W, H) => { ctx.scale(1 - k * .3, 1 - k * .3); },
+  (ctx, k, W, H) => { ctx.scale(1 + k * .3, 1 - k * .9); },
+  (ctx, k, W, H) => { ctx.translate(0, k * k * H * .2); ctx.rotate(k * .08); },
+];
+
+const shades = new Map();
+/** The darker corners, drawn once per size. A gradient that big is slow to work out every frame. */
+function corners(W, H, dark) {
+  const key = `${W}x${H}/${dark}`;
+  if (!shades.has(key)) {
+    const canvas = new OffscreenCanvas(W, H), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const shade = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.hypot(W, H) * .56);
+    shade.addColorStop(0, 'rgb(0 0 0 / 0)'); shade.addColorStop(1, `rgb(0 0 0 / ${dark})`);
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, W, H);
+    shades.set(key, canvas);
+  }
+  return shades.get(key);
+}
+
+export function createFilm({ audio, timeline, profile, title = '', artist = '' }) {
+  // Enough to build this exact film again somewhere else, like in a render worker
+  const { palettes: colours, seed, cast, rows, mark } = profile;
+  const recipe = { audio: audio.data, timeline, title, artist, profile: { palettes: colours, seed, cast, rows, mark } };
+  const { palettes, seed: songSeed } = profile, lead = profile.cast[0];
+
+  // The words worth showing off, for the visuals that use them
+  const notable = [...new Set(timeline.flatMap(i => i.words || []).filter(w => w.act || w.text.length > 4).map(w => clean(w.text).replace(/[.,!?]+$/, '')).filter(w => w.length > 1))].slice(0, 40);
+  if (!notable.length) notable.push(...clean(title || 'la').split(' ').filter(Boolean), 'OH');
+
+  // Work out the look of everything now, so drawing a frame is just drawing.
+  const items = timeline.map((item, n) => {
+    const pal = palettes[(item.stanza ?? 0) % palettes.length];
+    if (item.kind === 'break') return { ...item, pal };
+    const words = item.words.map(w => ({ ...w, show: clean(w.text), z: ACTS[w.act]?.size || 1, room: ACTS[w.act]?.room || 1 })).filter(w => w.show);
+    let { layout } = item;
+    const pace = (item.end - item.start) / Math.max(1, words.length), dice = k => hash(item.seed & 0xffff, k);
+    if (layout === 'big' && (pace < .36 || words.length > 7)) layout = 'stack'; // unreadable at that speed
+    if (layout === 'echo' && words.length > 5) layout = 'stack';                // the copies would pile up
+    if (layout === 'hero' && words.length < 3) layout = 'centre';
+    // Some of the chunkier lines flip to dark letters on a solid colour card
+    const chunky = ['block', 'dots', 'nib', 'folded'].includes(STYLES[item.style].kind);
+    const flood = !pal.paper && !item.visual && layout !== 'echo' && chunky && dice(5) > .55;
+    const card = pick([pal.a, pal.b, pal.c], item.seed >>> 7), base = item.color || mix(pal.bg, pal.b, .7);
+    return {
+      ...item, words, layout, flood, n,
+      pal: flood ? { ...pal, bg: card, fg: pal.ink, ink: mix(card, pal.ink, .3), a: mix(card, pal.ink, .82), b: mix(card, '#ffffff', .85), c: mix(card, pal.ink, .9) } : pal,
+      grid: { scene: item.scene, color: flood ? mix(card, pal.ink, .45) : pal.paper ? mix(pal.bg, base, .55) : base },
+      arrive: ARRIVALS[Math.floor(dice(11) * ARRIVALS.length)], exit: EXITS[Math.floor(dice(12) * EXITS.length)], lean: (dice(2) - .5) * .014, places: new Map(),
+    };
+  }).filter(i => i.kind === 'break' || i.words.length);
+
+  const indexAt = t => {
+    let lo = 0, hi = items.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (items[m].start - (items[m].kind === 'line' ? LEAD : 0) <= t) lo = m + 1; else hi = m; }
+    return lo - 1;
+  };
+
+  /** Everything a visual might want to know about the music right now. */
+  function hear(t, pal, seed) {
+    const beats = audio.beatIndex(t);
+    return {
+      t, flow: audio.flow(t), audio, pal, seed, beats, snares: audio.snareCount(t), sinceBeat: beats ? t - audio.beats[beats - 1] : 9,
+      kick: audio.kick(t), snare: audio.snare(t), hat: audio.hat(t), bass: audio.bass(t), mid: audio.mid(t), high: audio.high(t), level: audio.level(t),
+      tune: audio.tune(t), drive: audio.drive(t),
+      band: u => audio.band(t, Math.floor(clamp(u, 0, .999) * 48)), bandAgo: (u, ago) => audio.band(t - ago, Math.floor(clamp(u, 0, .999) * 48)),
+      word(ctx, i, h, color) {
+        const text = notable[i % notable.length], style = profile.cast[i % profile.cast.length];
+        drawWord(ctx, style, text, -measure(style, text) * h / 2, -h / 2, h, { ...pal, face: color, t, seed: seed + i, beat: audio.pulse(t) });
+      },
+    };
+  }
+
+  function background(ctx, W, H, t, line, before) {
+    const { pal } = line, local = t - line.start;
+    if (line.visual) { // a breakdown visual, turned right down so the words stay in front
+      ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
+      ctx.save(); BREAKS[line.visual][0](ctx, W, H, hear(t, pal, songSeed + line.stanza)); ctx.restore();
+      ctx.fillStyle = pal.bg; ctx.globalAlpha = pal.paper ? .8 : .72; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+      return;
+    }
+    const wipe = before?.grid && !before.visual && !before.flood && !line.flood && before.pal.bg === pal.bg;
+    drawGrid(ctx, W, H, {
+      now: line.grid, before: wipe ? before.grid : null, progress: easeOut(clamp(local / .7)), bg: pal.bg, flow: audio.flow(t),
+      rings: audio.recentBeats(t, 3), bass: audio.bass(t), dim: line.flood ? .8 : .62, count: profile.rows, look: profile.mark,
+    });
+  }
+
+  function drawLine(ctx, W, H, t, line, before) {
+    background(ctx, W, H, t, line, before);
+    if (t > line.end) return; // sung, but the next line isn't due yet
+
+    const { pal, words, style, layout, seed } = line, size = `${W}x${H}`;
+    if (!line.places.has(size)) line.places.set(size, arrange(line, W, H));
+    const places = line.places.get(size), beat = audio.pulse(t), leave = clamp((t - line.end + .14) / .14);
+    const current = words.findLastIndex(w => w.start - LEAD <= t);
+
+    ctx.save();
+    // slow push in, plus a nudge on the beat
+    const zoom = 1 + (t - line.start) * .012 + beat * .018;
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(line.lean * (t - line.start));
+    ctx.scale(zoom, zoom);
+    if (leave) line.exit(ctx, leave, W, H);
+    ctx.translate(-W / 2, -H / 2);
+    ctx.globalAlpha = 1 - leave ** 2;
+
+    const drawAll = (dy = 0) => words.forEach((w, i) => {
+      if (i > current || (layout === 'big' && i !== current)) return;
+      const p = places[i], age = t - w.start + LEAD, now = i === current, act = ACTS[w.act];
+      const m = { age, t, beat, wide: p.wide / p.h, seed: seed + i * 7, look: pal };
+      ctx.save();
+      ctx.translate(p.x, p.y + dy);
+      ctx.rotate(p.turn);
+      line.arrive(ctx, spring(clamp(age / .13)), p.h);
+      if (!act) { const pop = 1 + (now ? beat * .04 : 0) + .1 * Math.exp(-age * 16); ctx.scale(pop, pop); }
+      ctx.scale(p.h, p.h);
+      act?.word?.(ctx, m);
+      ctx.scale(1 / p.h, 1 / p.h);
+      // The word being sung lights up, then settles. On colour cards it's all dark ink.
+      const face = now && !line.flood ? mix(pal.fg, pal.a, clamp(1.5 - age * 1.6) * .9) : pal.fg;
+      drawWord(ctx, w.style || style, w.show, -p.wide / 2, -p.h * p.stretch / 2, p.h, {
+        ...pal, face, age, t, seed: (seed & 0xffff) + i * 101, beat, stretch: p.stretch,
+        act: act?.letter && ((c, k, n) => act.letter(c, m, k, n)),
+      });
+      if (act?.extra && !dy) { ctx.scale(p.h, p.h); act.extra(ctx, m); }
+      ctx.restore();
+    });
+
+    if (layout === 'echo' || layout === 'wall') {
+      // copies slide out above and below, each fainter than the last
+      const top = Math.min(...places.map(p => p.y - p.h / 2)), low = Math.max(...places.map(p => p.y + p.h / 2));
+      // One row can overlap itself and look great. Two rows need to clear each other to be readable.
+      const many = places.some(p => p.row > 0), step = many || layout === 'wall' ? (low - top) * 1.15 : Math.max(H * .15, (low - top) * .9), spread = easeOut(clamp((t - line.start) / .8));
+      if (layout === 'echo' || low - top < H * .3) for (let k = 3; k > 0; k--) for (const side of [-1, 1]) {
+        if (Math.abs(H / 2 + side * k * step - H / 2) > H * .72) continue;
+        ctx.save();
+        ctx.globalAlpha *= (layout === 'wall' ? [0, .2, .14, .1] : [0, .42, .22, .1])[k] * spread;
+        if (layout === 'wall') ctx.translate((k % 2 ? 1 : -1) * side * ((t - line.start) * W * .05 + W * .07), 0);
+        drawAll(side * k * step * spread * (1 + beat * .05));
+        ctx.restore();
+      }
+    }
+    drawAll();
+    ctx.restore();
+  }
+
+  function drawBreak(ctx, W, H, t, item) {
+    const { pal, seed } = item, local = t - item.start, f = hear(t, pal, seed);
+    ctx.fillStyle = pal.bg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    // Every visual gets thrown about a bit by the drums, harder when the song is going harder
+    const jolt = 1 + (f.kick * .15 + f.snare * .04) * (.6 + f.drive * .5) + .22 * Math.exp(-local * 9);
+    ctx.translate(W / 2, H / 2);
+    ctx.scale(jolt, jolt);
+    ctx.rotate(f.snare * .014 * (f.snares % 2 ? 1 : -1) * f.drive);
+    ctx.translate(-W / 2, -H / 2);
+    BREAKS[item.visual][0](ctx, W, H, f);
+    ctx.restore();
+
+    // The song's name over the intro, if there's time to read it
+    if (item.opening && item.end > 2.2 && title) {
+      const age = local - .25, out = clamp((local - Math.min(5, item.end - .4)) / .3);
+      if (age <= 0 || out >= 1) return;
+      ctx.save();
+      ctx.fillStyle = pal.bg; ctx.globalAlpha = .55 * (1 - out) * clamp(age * 3); ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1 - out;
+      for (const { style, text, x, y, h } of titleCard(W, H, pal))
+        drawWord(ctx, style, text, x, y, h, { ...pal, face: pal.fg, age: style === lead ? age : age - .4, t, seed: seed & 0xffff, beat: f.kick });
+      ctx.restore();
+    }
+  }
+
+  const cards = new Map();
+  function titleCard(W, H) {
+    const key = `${W}x${H}`;
+    if (!cards.has(key)) {
+      const words = title.split(/\s+/).map(w => ({ show: clean(w), z: 1 })).filter(w => w.show), small = profile.cast[1] || lead;
+      const list = words.length ? arrange({ style: lead, layout: 'centre', seed: 1, words }, W, H * .8).map((p, i) => ({ style: lead, text: words[i].show, x: p.x - p.wide / 2, y: p.y - p.h / 2, h: p.h })) : [];
+      const by = artist.split(/\s+/).map(clean).filter(Boolean), gap = STYLES[small].space, wide = by.reduce((s, w) => s + measure(small, w) + gap, -gap);
+      const h = Math.min(H * .075, W * .7 / Math.max(1, wide)), y = Math.min(H * .9 - h, Math.max(H * .5, ...list.map(p => p.y + p.h)) + H * .06);
+      let x = (W - wide * h) / 2;
+      for (const w of by) { list.push({ style: small, text: w, x, y, h }); x += (measure(small, w) + gap) * h; }
+      cards.set(key, list);
+    }
+    return cards.get(key);
+  }
+
+  return {
+    items, indexAt, recipe,
+    draw(ctx, W, H, t) {
+      ctx.save();
+      const i = indexAt(t), item = items[i];
+      if (!item) {
+        const { pal } = items[0] || { pal: palettes[0] };
+        drawGrid(ctx, W, H, { now: { scene: 'idle', color: mix(pal.bg, pal.fg, .4) }, bg: pal.bg, flow: audio.flow(t), bass: audio.bass(t), rings: audio.recentBeats(t, 3), dim: .7, count: profile.rows, look: profile.mark });
+      } else if (item.kind === 'line') drawLine(ctx, W, H, t, item, items[i - 1]);
+      else drawBreak(ctx, W, H, t, item);
+
+      // darker corners pull the eye in
+      ctx.drawImage(corners(W, H, item?.pal.paper ? .12 : .4), 0, 0);
+      ctx.restore();
+    },
+  };
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Word Canvas</title>
+<meta name="description" content="Write, and the canvas answers your words.">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fragment+Mono&display=swap">
+<link rel="stylesheet" href="canvas.css">
+</head>
+<body>
+<canvas id="canvas" aria-hidden="true"></canvas>
+<main id="sheet">
+  <h1 class="sr-only">Word Canvas</h1>
+  <div id="scroll">
+    <div id="editor">
+      <div id="mirror" aria-hidden="true"></div>
+      <textarea id="input" spellcheck="false" autocomplete="off" autocapitalize="off"
+        aria-label="Write here. Press Control and Enter to paint the highlighted word at the cursor."></textarea>
+    </div>
+  </div>
+  <footer>
+    <button id="clear" hidden>clear</button>
+    <span class="spacer"></span>
+    <button id="save" hidden>save</button>
+    <button id="link" hidden aria-live="polite">copy link</button>
+    <button id="sound" aria-pressed="false">sound</button>
+    <button id="about-open" aria-label="About this page">?</button>
+  </footer>
+</main>
+<dialog id="about" aria-label="About this page">
+  <form method="dialog"><button aria-label="Close">×</button></form>
+  <p>Write something. Words the canvas knows light up; click one to paint with it, and click again to stop.</p>
+  <p>Move across the background to leave a trail. A copied link replays your words and movements.</p>
+  <p>Based on <a href="https://defne.io/word2visual" target="_blank" rel="noopener">Word-to-Visual Canvas</a> by defne.io.</p>
+</dialog>
+<script type="module" src="js/toy.js"></script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lyric Studio</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fragment+Mono&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>lyric studio</h1>
+  <form id="get">
+    <input id="url" type="url" required placeholder="paste a video link" aria-label="Video link">
+    <button>get song</button>
+  </form>
+  <label class="button">open audio file<input id="file" type="file" accept="audio/*,video/mp4" hidden></label>
+  <button id="demo">demo song</button>
+</header>
+
+<main>
+  <section id="viewer">
+    <div id="frame"><canvas id="stage"></canvas></div>
+    <canvas id="track" tabindex="0" role="slider" aria-label="Song position"></canvas>
+    <div class="row">
+      <button id="play" disabled>play</button>
+      <span id="clock">0:00 / 0:00</span>
+      <span id="status" role="status"></span>
+    </div>
+  </section>
+
+  <aside>
+    <div class="row pair">
+      <label>title<input id="title"></label>
+      <label>artist<input id="artist"></label>
+    </div>
+
+    <div class="grow">
+      <div class="row">
+        <label for="lyrics">lyrics</label><span id="source"></span><span class="spacer"></span>
+        <label class="check"><input id="snap" type="checkbox" checked> snap to voice</label>
+      </div>
+      <textarea id="lyrics" spellcheck="false" placeholder="[00:12.40] timed lyrics go here&#10;[00:15.00] {thorn} or pick a style for a line&#10;&#10;plain lyrics work too, then use tap timing"></textarea>
+      <div class="row">
+        <button id="find">find lyrics</button>
+        <button id="tap" disabled>tap timing</button>
+        <span class="spacer"></span>
+        <button id="earlier" title="All lyrics 0.05 s earlier">−</button>
+        <span id="nudge">0.00s</span>
+        <button id="later" title="All lyrics 0.05 s later">+</button>
+      </div>
+    </div>
+
+    <fieldset id="look"><legend>look <span id="mood"></span></legend>
+      <div id="cast"></div>
+      <div class="row">
+        <button id="shuffle" disabled>shuffle</button>
+        <button id="unshuffle" disabled>undo</button>
+        <span class="spacer"></span>
+        <button id="browse">all letterings</button>
+      </div>
+      <div class="row">
+        <label for="range">moves to</label>
+        <select id="range"></select>
+        <span id="hz"><input id="low" type="number" min="20" max="15000" aria-label="Lowest frequency"> to <input id="high" type="number" min="30" max="16000" aria-label="Highest frequency"> Hz</span>
+      </div>
+    </fieldset>
+
+    <fieldset class="row"><legend>video</legend>
+      <select id="shape" aria-label="Shape">
+        <option value="wide">wide 1920×1080</option>
+        <option value="tall">tall 1080×1920</option>
+        <option value="square">square 1080×1080</option>
+      </select>
+      <select id="fps" aria-label="Frame rate"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+      <button id="render" class="main" disabled>render</button>
+    </fieldset>
+    <div id="done" hidden></div>
+  </aside>
+</main>
+<dialog id="cabinet" aria-label="All letterings">
+  <div class="row">
+    <input id="filter" placeholder="filter: dark, sweet, neon…" aria-label="Filter letterings">
+    <span id="picked"></span><span class="spacer"></span>
+    <button id="clear">use the song's own</button>
+    <button id="close">done</button>
+  </div>
+  <div id="shelf"></div>
+</dialog>
+<script type="module" src="js/studio.js"></script>
+</body>
+</html>

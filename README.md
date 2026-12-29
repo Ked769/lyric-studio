@@ -1,0 +1,103 @@
+# Lyric studio
+
+Paste a link, get a lyric video. The lettering and visuals are all drawn by code. AI is only
+used for listening: it works out when each word is sung.
+
+    python server.py
+
+Then open http://localhost:5173 in Chrome or Edge (they can encode video, which is
+how rendering works without ffmpeg). Finished videos land in `renders/`.
+
+## YouTube links
+
+YouTube changes things constantly, so yt-dlp has to be recent, and it needs Deno to
+run YouTube's scripts:
+
+    python -m pip install -U "yt-dlp[default]"
+    winget install DenoLand.Deno
+
+Restart the server afterwards. If a link still won't work, "open audio file" does
+the same job with a file you already have.
+
+## Timing
+
+Lyrics come from LRCLIB, or from hand-made YouTube captions. Then every word gets placed on
+the voice by two small AI models that run on this computer (nothing is uploaded): one takes
+the band away, the other hears which speech sound is where. It takes a few minutes the first
+time you open a song, and the result is kept in `songs/heard/`. You can use the page meanwhile.
+Lyrics without any timestamps work too.
+
+Setting it up, about 400 MB:
+
+    python -m pip install onnxruntime
+
+and three files in `models/`:
+
+- `Kim_Vocal_2.onnx` from github.com/TRvlvr/model_repo (release all_public_uvr_models)
+- `aligner.onnx`: `onnx/model_int8.onnx` from huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX
+- `vocab.json` from the same place
+
+The aligner's licence (CC BY-NC 4.0) doesn't allow commercial use.
+
+Without those files the studio falls back to YouTube's automatic captions, and then to
+guessing, which is rougher.
+
+Still off? The − and + buttons move everything by 0.05s, or press "tap timing" and hit space
+as each line starts.
+
+## What it moves to
+
+Everything that moves follows one slice of the sound and ignores the rest. "Moves to" picks
+which: bass and kick (30 to 140 Hz) unless you change it, or type your own range in Hz. The
+whole song still decides the lettering, colours and visuals.
+
+## The look
+
+Each song gets its own set: ten letterings out of 148, colours, layouts and visuals, picked
+from its tempo, how hard the drums hit, and what the words are about. "Shuffle" rolls again,
+"undo" goes back. "All letterings" lets you pick them yourself.
+
+Words with a meaning act it out: fall falls over, broken cracks, fire throws sparks.
+
+You can overrule any line by writing a tag in the lyrics:
+
+    [00:12.40] a line of the song
+    [00:15.00]                          empty line: the singing stops here
+    [00:16.20] {thorn} a line           a lettering, any name from "all letterings"
+    [00:16.20] {stairs} a line          a layout
+    [00:16.20] {snow} a line            a background, any name from js/scenes.js
+    [00:40.00] {galaxy}                 a breakdown visual, starting right here
+
+Layouts: stack big echo centre drift left tower stairs tilt arc wave hero ring crawl zigzag corner wall
+
+Breakdowns: tunnel ridges sigil moire orb harmonograph rose sunflower currents attractor butterfly tree hilbert truchet glass blobs contours julia automaton chladni pond knot hypercube warp galaxy supershape threads chaos kaleidoscope city corona hive pebbles pendulums carpet clockwork orbitals
+
+Four seconds without singing turns into a breakdown on its own. Long ones get cut where the
+music changes. Moire, tunnel, automaton and kaleidoscope are fast and high-contrast, so avoid them if
+the video is for people sensitive to flicker.
+
+## Where things are
+
+| file | what's in it |
+| --- | --- |
+| `js/fonts.js` | the letterings, one line each. Start here to add one, and check it on `/letters.html` |
+| `js/pens.js`, `js/glyphs.js` | the ways of building a letter, and the raw shapes |
+| `js/meaning.js` | what words mean and how they move |
+| `js/maths.js`, `js/breaks.js` | breakdown visuals |
+| `js/profile.js` | how a song picks its look |
+| `js/layout.js` | where words go |
+| `js/film.js` | what one frame looks like |
+| `js/lyrics.js` | lyrics in, timeline out |
+| `align.py`, `unround.py` | placing words on the voice with the two models |
+| `js/voice.js` | the same without them, by guessing |
+| `js/focus.js` | listening to one frequency range, finding the hits |
+| `js/audio.js` | beats, drums, melody, loudness |
+| `js/scenes.js`, `js/words.js` | cell backgrounds, and which words bring them up |
+| `js/render.js`, `js/worker.js`, `js/mp4.js` | making the video file, on several cores at once |
+| `js/studio.js` | the page |
+| `server.py` | yt-dlp, lyric lookup, captions, saving renders |
+
+The original typing canvas is still there at `/canvas.html`.
+
+The typing canvas was inspired by [Word-to-Visual Canvas](https://defne.io/word2visual) by
+defne.io. The code here was written from scratch.

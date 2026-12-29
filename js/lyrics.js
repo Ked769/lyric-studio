@@ -1,0 +1,233 @@
+// LRC text in, a list of things to show out. Two steps:
+//   readLyrics     what's sung when, down to the word
+//   buildTimeline  what each line and each gap should look like
+//
+//   [00:12.40] some words            a line starting at 12.4 s
+//   [00:15.00]                       an empty line ends the one before it
+//   [00:16.20] {thorn} more words    force a lettering, any name from fonts.js
+//   [00:16.20] {snow} more words     force a background scene
+//   [00:16.20] {ring} more words     force a layout
+//   [00:40.00] {tunnel}              force a breakdown visual from here
+//
+// Word timings like <00:12.90> are used as they are when a file has them.
+import { lookup } from './words.js';
+import { SCENES } from './scenes.js';
+import { STYLES } from './fonts.js';
+import { BREAKS } from './breaks.js';
+import { meaningOf } from './meaning.js';
+import { LAYOUTS } from './profile.js';
+import { alignWords, captionLag, findOffset, introShift, matchHeard, paceOf, USUAL, weightOf } from './voice.js';
+import { clamp, hash, pick, seedOf } from './paint.js';
+
+const GAP = 4; // this many seconds without singing counts as a breakdown
+const STAMP = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
+const seconds = (m, s) => Number(m) * 60 + Number(s);
+
+export const stamp = t => `[${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}]`;
+
+export function parse(text) {
+  const lines = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const times = [...raw.matchAll(STAMP)].map(m => seconds(m[1], m[2]));
+    let body = raw.replace(STAMP, '').trim();
+    if (/^\[\w+:.*\]$/.test(body)) continue; // [ar:somebody] and friends
+    if (!times.length && !body) continue;
+    const tags = [];
+    body = body.replace(/\{(\w+)\}/g, (_, tag) => { tags.push(tag.toLowerCase()); return ''; }).replace(/\s+/g, ' ').trim();
+    for (const time of times.length ? times : [null]) lines.push({ time, tags, body });
+  }
+  return lines.some(l => l.time !== null)
+    ? lines.filter(l => l.time !== null).sort((a, b) => a.time - b.time)
+    : lines;
+}
+export const isTimed = text => parse(text).some(l => l.time !== null);
+
+function splitWords(body) {
+  // Japanese and Chinese don't use spaces, so let the browser find the words
+  if (/[\u3040-\u30ff\u4e00-\u9fff]/.test(body))
+    return [...new Intl.Segmenter(undefined, { granularity: 'word' }).segment(body)].map(s => s.segment).filter(s => s.trim());
+  return body.split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w));
+}
+
+/** No timestamps at all? Spread the lines over the song so there's something to look at. */
+function guessTimes(lines, duration) {
+  const size = l => splitWords(l.body).length + 2;
+  const total = lines.reduce((sum, l) => sum + size(l), 0) || 1;
+  let at = duration * .06;
+  return lines.map(l => {
+    const time = at;
+    at += duration * .88 * size(l) / total;
+    return { ...l, time };
+  });
+}
+
+const median = list => [...list].sort((a, b) => a - b)[list.length >> 1];
+
+/** The lines the voice aligner (align.py) needs: just the words, and roughly where to look. */
+export function linesToAlign(text, duration) {
+  const raw = parse(text), untimed = raw.some(l => l.time === null);
+  return raw.map((l, i) => ({ words: splitWords(l.body.replace(/<[^>]*>/g, ' ')), start: untimed ? 0 : l.time, limit: untimed ? duration : raw[i + 1]?.time ?? duration, anywhere: untimed }))
+    .filter(l => l.words.length);
+}
+
+/**
+ * Work out when every word is sung.
+ *   aligned  what align.py found: a list per line of [start, end, how sure] for every word.
+ *          When it's there nothing else is needed. The rest is for songs it hasn't heard yet.
+ *   voice  from hearVoice(), or null to go by word length alone
+ *   heard  words from YouTube's automatic captions with their times, if there are any
+ *   nudge  seconds to add to everything, for the buttons
+ */
+export function readLyrics(text, duration, { aligned = null, voice = null, heard = [], nudge = 0 } = {}) {
+  let raw = parse(text);
+  const guessed = !aligned && raw.some(l => l.time === null);
+  if (aligned && raw.some(l => l.time === null)) raw = raw.map(l => ({ ...l, time: 0 }));
+  if (guessed) raw = guessTimes(raw, duration);
+  const lines = [], tagged = [];
+  raw.forEach((l, i) => {
+    const words = splitWords(l.body.replace(/<[^>]*>/g, ' '));
+    if (words.length) lines.push({ ...l, words, limit: raw[i + 1]?.time ?? duration });
+    else if (l.tags.length) tagged.push({ time: l.time, tags: l.tags });
+  });
+  const info = { matched: 0, total: lines.reduce((n, l) => n + l.words.length, 0), moved: 0 };
+
+  let anchors = null;
+  if (aligned) {
+    info.moved = aligned.shift;
+    for (const l of tagged) l.time += aligned.shift;
+  } else if (voice && lines.length && !guessed) {
+    // First get the whole sheet in the right place. Videos love a long intro.
+    const move = by => {
+      info.moved += by;
+      for (const l of lines) { l.time += by; l.limit += by; }
+      for (const l of tagged) l.time += by;
+    };
+    const match = () => matchHeard(lines.map(l => ({ words: l.words, start: l.time, limit: l.limit })), heard);
+    if (heard.length > 10) {
+      move(introShift(lines, heard));
+      // Now the last bit: where do the matched words say their lines began?
+      const says = match().flatMap((times, i) => {
+        const k = times.findIndex(t => t !== null);
+        return k < 0 || k > 3 ? [] : [times[k] - lines[i].words.slice(0, k).reduce((sum, w) => sum + weightOf(w), 0) * .4 - lines[i].time];
+      });
+      if (says.length > 5) move(median(says));
+    } else move(findOffset(voice, lines.map(l => l.time)));
+    if (heard.length > 10) {
+      const found = match();
+      const times = found.flat().filter(t => t !== null);
+      if (times.length > info.total * .2) {
+        const lag = captionLag(voice, times);
+        anchors = found.map(l => l.map(t => t === null ? null : t + lag));
+        info.matched = times.length;
+      }
+    }
+  }
+  // The pace is a mix of this singer and singers in general, because gaps between lines can mislead
+  const own = paceOf(lines.map(l => ({ words: l.words, gap: l.limit - l.time })));
+  const pace = clamp(Math.sqrt(own * USUAL), .32, .62);
+
+  lines.forEach((l, i) => {
+    const marks = [...l.body.matchAll(/<(\d+):(\d+(?:\.\d+)?)>\s*([^<]*)/g)], limit = Math.min(duration, l.limit);
+    const exact = !marks.length && aligned?.words[i];
+    const placed = !marks.length && !exact && voice && !guessed && alignWords(voice, l.words, l.time, limit, pace, { heard: anchors?.[i] || [], trust: 1 });
+    if (marks.length) l.timed = marks.flatMap(m => splitWords(m[3]).map(text => ({ text, start: seconds(m[1], m[2]) })));
+    else if (exact) { l.timed = l.words.map((text, w) => ({ text, start: exact[w][0] })); l.tail = Math.max(exact.at(-1)[1] + .1, exact.at(-1)[0] + .35); }
+    else if (placed) { l.timed = l.words.map((text, w) => ({ text, start: placed.starts[w] })); l.tail = placed.tail; }
+    else {
+      const weights = l.words.map(weightOf), before = weights.slice(0, -1).reduce((a, b) => a + b, 0) || 1, unit = Math.min(pace, (limit - l.time) * .86 / before);
+      let at = l.time;
+      l.timed = l.words.map((text, w) => { const start = at; at += weights[w] * unit; return { text, start }; });
+      l.tail = at;
+    }
+  });
+  lines.sort((a, b) => a.timed[0].start - b.timed[0].start);
+  const out = lines.map((l, i) => {
+    const next = lines[i + 1]?.timed[0].start ?? duration, words = l.timed.map((w, k) => ({ text: w.text, start: w.start + nudge, end: Math.min(l.timed[k + 1]?.start ?? Math.max(l.tail || 0, w.start + .3), next) + nudge }));
+    return { tags: l.tags, words, start: words[0].start, next: next + nudge };
+  }).filter(l => l.start < duration);
+  return { lines: out, tagged: tagged.map(l => ({ ...l, time: l.time + nudge })), info };
+}
+
+/** Cut a long gap into parts where the music itself changes, a few seconds each. */
+function cutAtChanges(audio, start, end) {
+  const cuts = [start];
+  while (end - cuts.at(-1) > 9) {
+    const from = cuts.at(-1);
+    let best = from + 6, top = -1;
+    for (let t = from + 3.5; t < Math.min(from + 10, end - 3); t += .1) {
+      const value = audio.change(t) * (1 - Math.abs(t - from - 6.5) * .05);
+      if (value > top) { top = value; best = t; }
+    }
+    // land on a beat, a cut that's nearly in time looks worse than one that isn't at all
+    const n = audio.beatIndex(best), near = [audio.beats[n - 1], audio.beats[n]].filter(b => b !== undefined && Math.abs(b - best) < .4).sort((a, b) => Math.abs(a - best) - Math.abs(b - best))[0];
+    cuts.push(near ?? best);
+  }
+  return [...cuts, end];
+}
+
+export function buildTimeline({ lines, tagged }, audio, profile, { only = null } = {}) {
+  const show = [], { duration } = audio, seen = new Map(), usedVisuals = [];
+  const cast = (only?.length ? only : profile.cast).filter(n => STYLES[n]);
+  let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
+
+  const addBreak = (start, end) => {
+    // A {tunnel} written inside the gap starts a new part exactly there
+    const tags = tagged.map(t => ({ from: Math.max(start, t.time), visual: t.tags.find(v => BREAKS[v]) })).filter(t => t.visual && t.from < end - .5 && t.from >= start && t.from - start < end - start);
+    const parts = [...(tags[0]?.from > start + .5 ? [{ from: start }] : []), ...tags];
+    if (!parts.length) parts.push({ from: start });
+    parts.forEach((part, p) => {
+      const cuts = cutAtChanges(audio, p ? part.from : start, parts[p + 1]?.from ?? end);
+      cuts.slice(0, -1).forEach((from, i) => {
+        const to = cuts[i + 1];
+        // how hard is this bit going? Quiet bits get slow curves, drops get tunnels
+        let energy = 0;
+        for (let k = 0; k < 8; k++) energy += audio.level(from + (to - from) * (k + .5) / 8) / 8;
+        const fits = profile.visualsFor(clamp(energy * 1.15)).filter(v => !usedVisuals.slice(-12).includes(v));
+        const visual = i === 0 && part.visual || fits[0];
+        usedVisuals.push(visual);
+        show.push({ kind: 'break', start: from, end: to, opening: from === 0, visual, energy, seed: profile.seed + show.length * 7, stanza: stanza++ });
+      });
+    });
+  };
+
+  lines.forEach((line, i) => {
+    if (line.start - free > GAP) { addBreak(free, line.start - .06); scene = null; }
+    else if (++count % 9 === 0) stanza++; // singers who never stop still get a change of scenery
+    const words = line.words, end = Math.min(line.next - .02, words.at(-1).end + 1.1);
+    const key = words.map(w => w.text.toLowerCase()).join(' '), seed = (seedOf(key) ^ profile.seed & 0xffff) >>> 0;
+
+    // A repeated line gets its old look back, so choruses feel like choruses.
+    // Anything new just avoids looking like the line right before it.
+    const old = seen.get(key), others = list => list.length > 1 ? list.filter(x => x !== previous && x !== lastLayout) : list;
+    const style = line.tags.find(t => STYLES[t]) || old?.style || pick(others(cast), seed);
+    const layout = line.tags.find(t => LAYOUTS.includes(t)) || old?.layout || pick(others(profile.layouts), seed >>> 5);
+    seen.set(key, { style, layout });
+    previous = style; lastLayout = layout;
+
+    // Words with a meaning act it out, and some get lettering of their own
+    let special = 0;
+    const acted = words.map((w, n) => {
+      const meaning = meaningOf(w.text);
+      if (!meaning) return w;
+      const fits = meaning.letters.filter(l => STYLES[l] && l !== style), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
+      if (own) special++;
+      return { ...w, act: meaning.act, style: own ? pick(fits, profile.seed + n) : null };
+    });
+
+    // Words the canvas knows pick the background. It hangs around for a couple of lines,
+    // then something else takes over so one "rain" doesn't soak the whole verse.
+    const known = words.map(w => lookup(w.text.replace(/[^\p{L}]/gu, ''))).filter(Boolean).at(-1);
+    const wanted = line.tags.find(t => Object.hasOwn(SCENES, t));
+    if (wanted) { scene = { scene: wanted }; sceneAge = 0; }
+    else if (known) { scene = known; sceneAge = 0; }
+    else if (!scene || ++sceneAge > 2) {
+      const dice = hash(profile.seed & 0xffff, i + 900);
+      scene = { scene: pick(profile.scenes, Math.floor(dice * 97)), visual: dice > .5 ? pick(profile.visualsFor(.35).slice(0, 9), Math.floor(dice * 997)) : null };
+      sceneAge = 0;
+    }
+    show.push({ kind: 'line', start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    free = end;
+  });
+  if (duration - free > GAP) addBreak(free, duration);
+  return show;
+}
