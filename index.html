@@ -16,83 +16,153 @@
     <input id="url" type="url" required placeholder="paste a video link" aria-label="Video link">
     <button>get song</button>
   </form>
-  <label class="button">open audio file<input id="file" type="file" accept="audio/*,video/mp4" hidden></label>
+  <label class="button">open a file<input id="file" type="file" accept="audio/*,video/mp4" hidden></label>
   <button id="demo">demo song</button>
+  <span class="spacer"></span>
+  <button id="undo" disabled title="Ctrl+Z">undo</button>
+  <button id="redo" disabled title="Ctrl+Shift+Z">redo</button>
 </header>
 
 <main>
   <section id="viewer">
     <div id="frame"><canvas id="stage"></canvas></div>
+    <div id="parts" role="group" aria-label="Sections of the song"></div>
     <canvas id="track" tabindex="0" role="slider" aria-label="Song position"></canvas>
     <div class="row">
       <button id="play" disabled>play</button>
       <span id="clock">0:00 / 0:00</span>
+      <label class="check"><input id="loop" type="checkbox"> repeat this section</label>
       <span id="status" role="status"></span>
-    </div>
-    <div class="row">
-      <label for="input">live</label>
-      <select id="input"></select>
-      <button id="golive" disabled>go live</button>
-      <label class="button">try with a recording<input id="pretend" type="file" accept="audio/*,video/mp4" hidden></label>
     </div>
     <form id="ask">
       <div id="talk" role="log" aria-label="Conversation" hidden></div>
       <div class="row">
-        <input id="say" disabled maxlength="1000" autocomplete="off" placeholder="ask for a change: make the chorus red" aria-label="Ask Claude for a change" title="Sends the title, lyrics and settings to Claude. Never the sound.">
+        <input id="say" disabled maxlength="1000" autocomplete="off" placeholder="ask for a change: make the chorus red" aria-label="Ask Claude for a change" title="Sends the title, lyrics and settings to Claude. Never the sound or the video.">
         <button id="send" disabled>ask Claude</button>
       </div>
     </form>
   </section>
 
   <aside>
-    <div class="row pair">
-      <label>title<input id="title"></label>
-      <label>artist<input id="artist"></label>
+    <div id="tabs" role="tablist">
+      <button role="tab" data-tab="song">song</button>
+      <button role="tab" data-tab="look">look</button>
+      <button role="tab" data-tab="sections">sections</button>
+      <button role="tab" data-tab="export">export</button>
+      <button role="tab" data-tab="stage-live">live</button>
     </div>
 
-    <div class="grow">
-      <div class="row">
-        <label for="lyrics">lyrics</label><span id="source"></span><span class="spacer"></span>
-        <label class="check"><input id="snap" type="checkbox" checked> snap to voice</label>
+    <div class="panel" data-panel="song" role="tabpanel">
+      <div class="row pair">
+        <label>title<input id="title"></label>
+        <label>artist<input id="artist"></label>
       </div>
-      <textarea id="lyrics" spellcheck="false" placeholder="[00:12.40] timed lyrics go here&#10;[00:15.00] {thorn} or pick a style for a line&#10;&#10;plain lyrics work too, then use tap timing"></textarea>
-      <div class="row">
-        <button id="find">find lyrics</button>
-        <button id="tap" disabled>tap timing</button>
-        <span class="spacer"></span>
-        <button id="earlier" title="All lyrics 0.05 s earlier">−</button>
-        <span id="nudge">0.00s</span>
-        <button id="later" title="All lyrics 0.05 s later">+</button>
+      <div class="grow">
+        <div class="row">
+          <label for="lyrics">lyrics</label><span id="source"></span><span class="spacer"></span>
+          <label class="check"><input id="snap" type="checkbox" checked> snap to voice</label>
+        </div>
+        <textarea id="lyrics" spellcheck="false" placeholder="[00:12.40] timed lyrics go here&#10;[00:15.00] {thorn} or pick a style for a line&#10;&#10;plain lyrics work too, then use tap timing"></textarea>
+        <div class="row">
+          <button id="find">find lyrics</button>
+          <button id="tap" disabled>tap timing</button>
+          <span class="spacer"></span>
+          <button id="earlier" title="All lyrics 0.05 s earlier">−</button>
+          <span id="nudge">0.00s</span>
+          <button id="later" title="All lyrics 0.05 s later">+</button>
+        </div>
       </div>
     </div>
 
-    <fieldset id="look"><legend>look <span id="mood"></span></legend>
-      <div class="row"><label for="tone">mood</label><select id="tone"></select>
-        <label class="check"><input id="cuts" type="checkbox" checked> word transitions</label></div>
+    <div class="panel" data-panel="look" role="tabpanel" hidden>
+      <p class="hint">For the whole song. A section can go its own way under "sections".</p>
+      <div class="row"><label for="tone">mood</label><select id="tone"></select><span id="mood"></span></div>
+      <label class="check"><input id="cuts" type="checkbox" checked> word transitions</label>
       <div id="cast"></div>
       <div class="row">
         <button id="shuffle" disabled>shuffle</button>
-        <button id="unshuffle" disabled>undo</button>
+        <button id="unshuffle" disabled>previous shuffle</button>
         <span class="spacer"></span>
         <button id="browse">all letterings</button>
       </div>
+      <label class="dial">word size<input id="size" type="range" min="0.6" max="1.2" step="0.05"></label>
+      <label class="dial">movement<input id="motion" type="range" min="0" max="1.3" step="0.05"></label>
       <div class="row">
         <label for="range">moves to</label>
         <select id="range"></select>
         <span id="hz"><input id="low" type="number" min="20" max="15000" aria-label="Lowest frequency"> to <input id="high" type="number" min="30" max="16000" aria-label="Highest frequency"> Hz</span>
       </div>
-    </fieldset>
+    </div>
 
-    <fieldset class="row"><legend>video</legend>
-      <select id="shape" aria-label="Shape">
-        <option value="wide">wide 1920×1080</option>
-        <option value="tall">tall 1080×1920</option>
-        <option value="square">square 1080×1080</option>
-      </select>
-      <select id="fps" aria-label="Frame rate"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+    <div class="panel" data-panel="sections" role="tabpanel" hidden>
+      <div class="row">
+        <input id="s-name" aria-label="Section name" maxlength="40">
+        <span id="s-when" class="muted"></span>
+      </div>
+      <div class="row">
+        <button id="s-split" title="Start a new section where the song is now">split here</button>
+        <button id="s-merge" title="Glue this section to the one before it">join to previous</button>
+        <button id="s-reset">reset look</button>
+      </div>
+
+      <h2>background</h2>
+      <select id="s-back" aria-label="Background"></select>
+      <div id="s-video" hidden>
+        <div class="row"><span id="s-clipstate" class="muted"></span><span class="spacer"></span>
+          <button id="s-get" type="button">get the video</button>
+          <label class="button">open a clip<input id="s-clip" type="file" accept="video/mp4,video/quicktime" hidden></label></div>
+        <div class="row"><label for="s-filter">filter</label><select id="s-filter"></select></div>
+        <div id="s-strengthrow"><label class="dial">filter strength<input id="s-strength" type="range" min="0" max="1" step="0.05"></label></div>
+        <label class="dial">darkness<input id="s-dim" type="range" min="0" max="0.9" step="0.05"></label>
+        <label class="dial">blur<input id="s-blur" type="range" min="0" max="1" step="0.05"></label>
+        <label class="dial">zoom<input id="s-zoom" type="range" min="1" max="3" step="0.05"></label>
+        <label class="check"><input id="s-sync" type="checkbox" checked> plays along with the song</label>
+        <div id="s-part" class="row" hidden><label for="s-from">start the clip at</label><input id="s-from" size="7" placeholder="0:00.0"><label class="dial">speed<input id="s-speed" type="range" min="0.25" max="2" step="0.05"></label></div>
+      </div>
+
+      <h2>look</h2>
+      <div class="pairs">
+        <label for="s-tone">mood</label><select id="s-tone"></select>
+        <label for="s-layout">layout</label><select id="s-layout"></select>
+        <span class="muted">letterings</span><button id="s-letters"></button>
+        <label for="s-cuts">word transitions</label><select id="s-cuts"><option value="">same as the song</option><option value="on">on</option><option value="off">off</option></select>
+      </div>
+      <label class="dial">word size<input id="s-size" type="range" min="0.6" max="1.4" step="0.05"></label>
+      <label class="dial">movement<input id="s-motion" type="range" min="0" max="1.5" step="0.05"></label>
+      <div class="row">
+        <label class="check"><input id="s-own" type="checkbox"> own colours</label>
+        <span id="s-colours" class="row" hidden><input id="s-background" type="color" aria-label="Background colour" title="background"><input id="s-accent" type="color" aria-label="Accent colour" title="accent"><input id="s-second" type="color" aria-label="Second colour" title="second"></span>
+      </div>
+      <label class="check"><input id="s-words" type="checkbox" checked> show the words</label>
+      <label class="check"><input id="s-fade" type="checkbox"> fade in from black</label>
+
+      <h2>copy this look</h2>
+      <div class="row"><button id="s-same"></button><button id="s-all">use everywhere</button><span class="spacer"></span><button id="s-guess" title="Forget all section changes and guess the parts again">start over</button></div>
+      <p class="hint">now: <span id="s-now"></span></p>
+    </div>
+
+    <div class="panel" data-panel="export" role="tabpanel" hidden>
+      <div class="pairs">
+        <label for="shape">shape</label>
+        <select id="shape">
+          <option value="wide">wide 16:9</option>
+          <option value="tall">tall 9:16</option>
+          <option value="square">square 1:1</option>
+        </select>
+        <label for="quality">file</label><select id="quality"></select>
+        <label for="fps">motion</label><select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+      </div>
+      <p class="hint" id="guess"></p>
       <button id="render" class="main" disabled>render</button>
-    </fieldset>
-    <div id="done" hidden></div>
+      <div id="done" hidden></div>
+    </div>
+
+    <div class="panel" data-panel="stage-live" role="tabpanel" hidden>
+      <p class="hint">The lyrics follow a band playing this song. Early days, so keep a hand on the arrow keys.</p>
+      <div class="row"><label for="input">listen to</label><select id="input"></select></div>
+      <div class="row"><button id="golive" disabled>go live</button>
+        <label class="button">try with a recording<input id="pretend" type="file" accept="audio/*,video/mp4" hidden></label></div>
+    </div>
   </aside>
 </main>
 <dialog id="cabinet" aria-label="All letterings">

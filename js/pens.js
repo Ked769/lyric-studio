@@ -14,7 +14,7 @@ const trace = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lin
 const reveal = (ctx, len, grow) => ctx.setLineDash(grow < 1 ? [len * grow + .001, 99] : []);
 
 /** Strokes on top of strokes. layers: [width, colour, alpha, dx, dy], bottom one first. */
-export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, cap = 'butt', join = 'round', gap = .07, space = .34, shadow = null }) {
+export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, cap = 'butt', join = 'round', gap = .07, space = .34, shadow = null, torn = 0 }) {
   return {
     kind: 'lines', family: shadow ? 'shadow' : 'lines', passes: shadow ? 2 : 1,
     ...bony(pen, wide, waist, gap, space),
@@ -32,6 +32,10 @@ export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, c
         }
       }
       if (look.pass === 0) { ctx.setLineDash([]); return; }
+      // a bad signal: now and then some strips of the letter slip sideways
+      const slip = torn ? Array.from({ length: 6 }, (_, y) => { const n = Math.floor(look.t * 7); return hash(y + look.index * 3, n & 1023) > .88 - look.beat * .25 ? (hash(y, (n + 9) & 1023) - .5) * torn : 0; }) : [];
+      for (const by of slip.some(Boolean) ? slip.entries() : [null]) { ctx.save();
+      if (by) { ctx.beginPath(); ctx.rect(-1, by[0] === 0 ? -1 : by[0] / 6, 4, by[0] % 5 ? 1 / 6 + .004 : 7 / 6); ctx.clip(); ctx.translate(by[1], 0); }
       for (const [width, color, alpha = 1, dx = 0, dy = 0] of layers) {
         ctx.save();
         ctx.translate(dx, dy);
@@ -40,6 +44,7 @@ export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, c
         for (const { path, len } of pathsOf(ch, pen, wide, waist, radius)) { reveal(ctx, len, grow); ctx.stroke(path); }
         ctx.restore();
       }
+      ctx.restore(); }
       ctx.setLineDash([]);
     },
   };

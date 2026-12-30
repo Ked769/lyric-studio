@@ -204,6 +204,16 @@ const CABINET = [
   ['tearstain', 'sad hand', nib({ thick: .13, thin: .022, angle: -.5, soft: 2, wide: 1.02, waist: 3.6, gap: .1 })],
   ['letterpress', 'elegant sad', nib({ thick: .12, thin: .024, angle: 0, soft: 2, serif: .045, wide: .95, waist: 3.3, gap: .14 })],
 
+  // ---- film titles: narrow, plain, and lit from behind ----
+  ['billboard', 'elegant heavy dark', lines({ pen: .145, wide: .56, radius: .09, gap: .075, space: .3, layers: [[.2, 'ink', .8], [.145, 'face']] })],
+  ['halation', 'dark space elegant', lines({ pen: .145, wide: .58, radius: .09, gap: .1, space: .32, layers: [[.58, 'a', .07], [.42, 'a', .1], [.29, 'a', .2], [.2, 'a', .45], [.145, 'face']] })],
+  ['projector', 'calm sad elegant', lines({ pen: .115, wide: .78, radius: .5, gap: .1, space: .4, layers: [[.42, 'b', .09], [.27, 'b', .16], [.17, 'b', .32], [.115, 'face']] })],
+  ['pulled', 'wild party heat', lines({ pen: .1, wide: .38, radius: .07, gap: .075, space: .26, layers: [[.15, 'ink', .6], [.1, 'a']] })],
+  ['embroidered', 'hand retro sweet', hand({ width: .19, shake: .03, second: .012, wide: .6, soft: 1, lean: 0, speed: 3, cap: 'butt', gap: .12 })],
+  ['gazette', 'elegant sad retro', nib({ thick: .18, thin: .042, angle: 0, soft: 2, serif: .085, wide: .74, waist: 3.7, gap: .13 })],
+  ['signature', 'hand wild dark', hand({ width: .075, shake: .02, second: .02, wide: .72, soft: 3, lean: .34, speed: 2, color: 'a', gap: .02 })],
+  ['lostsignal', 'digital dark space', lines({ pen: .15, wide: .6, radius: .03, gap: .09, space: .32, torn: .3, layers: [[.4, 'b', .12], [.26, 'b', .28], [.15, 'face']] })],
+
   // ---- rails ----
   ['railway', 'retro heavy', rails({})],
   ['dna', 'nature digital space', rails({ twist: .85, apart: .22, rung: .018, step: .07 })],

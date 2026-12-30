@@ -16,7 +16,7 @@ run YouTube's scripts:
     python -m pip install -U "yt-dlp[default]"
     winget install DenoLand.Deno
 
-Restart the server afterwards. If a link still won't work, "open audio file" does
+Restart the server afterwards. If a link still won't work, "open a file" does
 the same job with a file you already have.
 
 ## Timing
@@ -59,12 +59,46 @@ letterings and colours come first, what moves behind the words, how hard things 
 get throats, teeth and veins, and their breakdowns go dark. Sad ones get rain and open water, and neither gets bubble letters.
 Wrong guess? Pick another one under "mood".
 
-"Shuffle" rolls again within the mood, "undo" goes back. "All letterings" lets you pick them
+"Shuffle" rolls again within the mood, "previous shuffle" goes back. "All letterings" lets you pick them
 yourself. Words with a meaning act it out: fall falls over, broken cracks, fire throws sparks.
 
 Some words also change what's behind them, right as they're sung. War drops bombs, break
 shatters the background, drown floods it, fire burns through. They're kept well apart on
 purpose, and "word transitions" turns them off.
+
+There's one mood that is only used when you pick it: cinema. Narrow, plain letters with a soft glow on
+a deep empty background, like film titles.
+
+## Sections
+
+The strip above the waveform shows the parts of the song. The studio guesses them from the lyrics:
+lines that come back later are probably the chorus. Click one and everything under "sections" is about that part only.
+
+- drag the left edge of a part to move where it begins, "split here" cuts it where the song is now
+- background: let the song decide, a plain colour, moving cells, any visual, or the original video
+- mood, layout, letterings, colours, word size, movement and transitions, or no words at all
+- "use for every chorus" copies the look to all of them, "repeat this section" plays it in a loop
+
+Every change can be undone with Ctrl+Z, redone with Ctrl+Shift+Z.
+
+**The original video.** "Get the video" downloads the picture that goes with a YouTube link, once, at
+720p. "Open a clip" uses any MP4 from your computer. It's dimmed so the words stay readable, and has
+filters: black and white, the section's colours, soft glow, gritty and mosaic. Untick "plays along with the song" to start at another moment
+of the video, faster or slower. Clips from your computer have to be opened again after closing the page. The footage usually belongs to somebody, so ask
+before you publish it.
+
+## File size
+
+Under "export":
+
+| file | picture | about, per minute | plays on |
+| --- | --- | --- | --- |
+| small file | 1080p, AV1 | 20 MB | YouTube, Discord, Chrome, VLC, phones from the last few years |
+| small, plays anywhere | 720p, H.264 | 20 MB | everything |
+| best quality | 1080p, H.264 | 60 MB | everything |
+
+The small ones leave out the film grain. Noise that changes all the time is the one thing video can't compress.
+`experiments/size.js` has the comparison.
 
 ## Asking for changes
 
@@ -93,7 +127,7 @@ You can overrule any line by writing a tag in the lyrics:
     [00:16.20] {snow} a line            a background, any name from js/scenes.js
     [00:40.00] {galaxy}                 a breakdown visual, starting right here
 
-Layouts: stack big echo centre drift left tower stairs tilt arc wave hero ring crawl zigzag corner wall
+Layouts: stack big echo centre drift left tower stairs tilt arc wave hero ring crawl zigzag corner wall overprint column
 
 Breakdowns: tunnel ridges sigil moire orb harmonograph rose sunflower currents attractor butterfly tree hilbert truchet glass blobs contours julia automaton chladni pond knot hypercube warp galaxy supershape threads chaos kaleidoscope city corona hive pebbles pendulums carpet clockwork orbitals
 
@@ -139,6 +173,8 @@ off, so somebody should have a hand on the arrow keys.
 | `js/meaning.js` | what words mean and how they move |
 | `js/maths.js`, `js/breaks.js` | breakdown visuals |
 | `chat.py`, `js/chat.js` | the chat box: asking Claude, and doing what it says |
+| `js/sections.js`, `js/editor.js` | the parts of a song, and the panel that changes them |
+| `js/footage.js` | reading, decoding and filtering the original video |
 | `js/tone.js` | the moods: what each one prefers, and the words that give a mood away |
 | `js/profile.js` | how a song picks its look within its mood |
 | `js/cuts.js` | transitions, and which words call for them |

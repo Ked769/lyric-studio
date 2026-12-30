@@ -26,9 +26,9 @@ One web page that runs on a laptop:
 5. Movement follows one frequency range, such as the bass.
 6. Export an MP4 in wide, tall or square.
 
-**Already working:** all six steps, with 170 letterings and 53 breakdown visuals.
+**Already working:** all six steps, with 178 letterings and 53 breakdown visuals.
 
-**Also built:** a chat box where Claude makes the changes you ask for.
+**Also built:** a section editor, the original video as a background, smaller files, and a chat box where Claude makes the changes you ask for.
 
 **Still to build:** easy setup, a way to fix single words, and Claude planning the first look of a song.
 
@@ -37,7 +37,7 @@ One web page that runs on a laptop:
 - Accounts, cloud hosting and a phone app
 - Payments (the word aligner's licence is non-commercial)
 - AI-generated images or video
-- A full video editor
+- A full video editor (sections can be changed one by one, but there are no layers or free cutting)
 - Clearing rights to other people's songs
 
 ## How it works

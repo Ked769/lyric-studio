@@ -1,4 +1,4 @@
-// Just enough of the MP4 format to put one H.264 track and one AAC track in a file.
+// Just enough of the MP4 format to put one video track (H.264 or AV1) and one AAC track in a file.
 // An MP4 is boxes inside boxes: 4 bytes of size, 4 letters of name, then the contents.
 const u8 = (...n) => Uint8Array.from(n);
 const u16 = n => u8(n >> 8 & 255, n & 255);
@@ -21,9 +21,35 @@ const numbers = list => {
 };
 const MATRIX = numbers([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000]); // "don't rotate anything"
 
-function avc1({ width, height, config }) {
-  return box('avc1', zeros(6), u16(1), zeros(16), u16(width), u16(height), u32(0x480000), u32(0x480000),
-    zeros(4), u16(1), zeros(32), u16(24), u16(0xffff), box('avcC', config));
+/**
+ * AV1 doesn't come with a description, you have to look inside the first picture for it.
+ * Pictures are made of units: a byte that says what kind, how long it is, then the unit.
+ */
+function units(data) {
+  const out = [];
+  for (let p = 0; p < data.length;) {
+    const from = p, head = data[p++], kind = head >> 3 & 15;
+    if (head & 4) p++;
+    let size = 0;
+    if (head & 2) for (let i = 0; ; i++) { const b = data[p++]; size |= (b & 127) << i * 7; if (b < 128) break; } else size = data.length - p;
+    out.push({ kind, body: p, whole: data.subarray(from, p + size) });
+    p += size;
+  }
+  return out;
+}
+export function av1Config(picture) {
+  const rules = units(picture).find(u => u.kind === 1), at = rules.body, bits = picture[at] << 16 | picture[at + 1] << 8 | picture[at + 2];
+  if (bits >> 19 & 1 || bits >> 18 & 1) throw new Error('This browser makes a kind of AV1 the studio doesn\'t know. Pick another file size.');
+  const level = picture[at + 3] >> 3; // 24 bits in, when there's nothing fancy going on
+  return join([u8(0x81, (bits >> 21) << 5 | level, 0x0c, 0), rules.whole]);
+}
+/** MP4 already says where pictures begin, so AV1's own markers for that have to go. */
+export const av1Sample = data => { const all = units(data); return all.some(u => u.kind === 2) ? join(all.filter(u => u.kind !== 2).map(u => u.whole)) : data; };
+
+function picture({ width, height, config, codec }) {
+  const av1 = codec?.startsWith('av01');
+  return box(av1 ? 'av01' : 'avc1', zeros(6), u16(1), zeros(16), u16(width), u16(height), u32(0x480000), u32(0x480000),
+    zeros(4), u16(1), zeros(32), u16(24), u16(0xffff), box(av1 ? 'av1C' : 'avcC', config));
 }
 function mp4a({ channels, rate, config }) {
   const tag = (id, ...parts) => { const body = join(parts); return join([u8(id, body.length), body]); };
@@ -49,7 +75,7 @@ function trak(track, id, offsets, perChunk) {
         video ? full('vmhd', 1, zeros(8)) : full('smhd', 0, zeros(4)),
         box('dinf', full('dref', 0, u32(1), full('url ', 1))),
         box('stbl',
-          full('stsd', 0, u32(1), video ? avc1(track) : mp4a(track)),
+          full('stsd', 0, u32(1), video ? picture(track) : mp4a(track)),
           full('stts', 0, u32(1), u32(samples.length), u32(ticks)),
           ...(video ? [full('stss', 0, u32(keys.length), numbers(keys))] : []),
           full('stsc', 0, u32(runs.length / 3), numbers(runs)),
@@ -70,7 +96,7 @@ export function makeMp4(tracks) {
   });
   const lengths = order.map(part => part.reduce((n, s) => n + s.data.length, 0));
 
-  const head = box('ftyp', text('isom'), u32(512), text('isomiso2avc1mp41'));
+  const head = box('ftyp', text('isom'), u32(512), text(tracks.some(t => t.codec?.startsWith('av01')) ? 'isomiso2av01mp41' : 'isomiso2avc1mp41'));
   const moov = start => {
     const at = [];
     lengths.reduce((sum, n, i) => (at[i] = sum, sum + n), start);

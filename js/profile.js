@@ -12,7 +12,7 @@ import { clamp, fract, hash, seedOf } from './paint.js';
 import { clashes, TONES, toneOf } from './tone.js';
 
 const HUES = { heavy: 20, soft: 330, retro: 45, digital: 165, hand: 60, dark: 310, sweet: 355, elegant: 85, wild: 25, nature: 140, heat: 35, cold: 220, space: 285, party: 320, water: 230, sad: 255, calm: 200 };
-export const LAYOUTS = ['stack', 'big', 'echo', 'centre', 'drift', 'left', 'tower', 'stairs', 'tilt', 'arc', 'wave', 'hero', 'ring', 'crawl', 'zigzag', 'corner', 'wall'];
+export const LAYOUTS = ['stack', 'big', 'echo', 'centre', 'drift', 'left', 'tower', 'stairs', 'tilt', 'arc', 'wave', 'hero', 'ring', 'crawl', 'zigzag', 'corner', 'wall', 'overprint', 'column'];
 
 /** Colours the way eyes see them: l is lightness 0..1, c is strength, h is the hue in degrees. */
 export function oklch(l, c, h) {
@@ -41,6 +41,7 @@ const DRAWERS = {
   heavy: { hues: [[25, 230], [300, 45], [262, 20], [42, 300], [350, 75], [236, 28], [280, 350], [20, 60]], bg: [.12, .05], fg: [.94, .025, 80], a: [.58, .21, 0], b: [.63, .16, 0], c: [.38, .14, -8] },
   sad: { hues: [250, 285, 215, 335, 190, 265, 40], bg: [.17, .05], fg: [.94, .02, 80], a: [.74, .105, 0], b: [.8, .085, 150], c: [.54, .1, -30] },
   tender: { hues: [30, 350, 75, 145, 15, 310], bg: [.2, .05], fg: [.965, .025, 80], a: [.78, .13, 0], b: [.84, .11, 55], c: [.66, .11, -70] },
+  cinema: { hues: [[230, 25], [10, 85], [310, 95], [25, 230], [265, 60], [60, 60], [345, 200]], bg: [.115, .045], fg: [.965, .02, 85], a: [.66, .2, 0], b: [.86, .09, 0], c: [.34, .1, 0] },
   dreamy: { hues: [285, 320, 200, 255, 170, 345], bg: [.165, .075], fg: [.965, .02, 300], a: [.76, .14, 0], b: [.84, .11, -75], c: [.62, .15, 45] },
 };
 function drawer({ hues, bg, fg, a, b, c }, roll, n) {
@@ -80,8 +81,8 @@ export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto', 
   const used = {}, cast = [];
   const ranked = Object.entries(STYLES).map(([name, s], i) => [name, s.family || s.kind, s.moods.reduce((sum, m) => sum + moods[m], 0) / Math.sqrt(s.moods.length) + roll(i + 100) * 1.5 + (tone.likes.includes(name) ? .9 : 0) + (s.family === 'shadow' ? .8 : 0)]).sort((x, y) => y[2] - x[2]);
   for (const [font, kind] of ranked) {
-    if (clashes(tone, STYLES[font].moods)) continue;
-    if ((used[kind] || 0) >= (kind === 'shadow' ? 3 : 2) || cast.length >= tone.cast) continue;
+    if (clashes(tone, STYLES[font].moods) && !tone.likes.includes(font) || tone.strict && !tone.likes.includes(font)) continue;
+    if ((used[kind] || 0) >= (tone.strict ? 5 : kind === 'shadow' ? 3 : 2) || cast.length >= tone.cast) continue;
     used[kind] = (used[kind] || 0) + 1;
     cast.push(font);
   }
@@ -92,7 +93,7 @@ export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto', 
   const palettes = Array.from({ length: DRAWERS[name] ? 8 : 6 }, (_, n) => DRAWERS[name] ? drawer(DRAWERS[name], roll, n) : palette(base + [0, 25, -40, 160, 60, 200][n] + (n > 2 ? HUES[top[1]] - HUES[top[0]] : 0) * .5, (scheme + (n > 3)) % 5, strength, roll(20 + n) < papery && n > 0, n));
 
   const visuals = Object.keys(BREAKS).map((v, i) => [v, roll(i + 400) + (tone.love.includes(v) ? .6 : 0)]).filter(([v]) => tone.visuals ? tone.visuals.includes(v) : !SLOW[v] && !GUTS[v]);
-  const layouts = LAYOUTS.map((l, i) => [l, roll(i + 300) * (l === 'ring' ? .55 : 1)]) // ring is pretty but slow to read
+  const layouts = LAYOUTS.filter(l => !tone.layouts || tone.layouts.includes(l)).map((l, i) => [l, roll(i + 300) * (l === 'ring' ? .55 : 1)]) // ring is pretty but slow to read
     .sort((x, y) => y[1] - x[1]).slice(0, 9).map(l => l[0]);
   if (!layouts.some(l => ['stack', 'centre', 'left', 'tower'].includes(l))) layouts.push('stack');
 

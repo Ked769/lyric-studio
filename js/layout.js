@@ -76,6 +76,18 @@ export function arrange(line, W, H) {
       out.forEach(p => { p.y += drop; });
       break;
     }
+    case 'overprint': out = place(items, rows(.62, .3, { max: 3 }), space, W, H, gap); break; // film.js puts the huge word behind it
+    case 'column': { // a small block with straight sides, words pushed to the edges
+      const sets = [[]]; let used = 0;
+      items.forEach((it, i) => { if (used && used + it.w > 4.4 && sets.at(-1).length) { sets.push([]); used = 0; } sets.at(-1).push(i); used += it.w + space; });
+      const wide = Math.max(...sets.map(r => r.reduce((s, i) => s + items[i].w + space, -space))), h = Math.min(H * .085, W * (tall ? .6 : .34) / wide, H * .7 / (sets.length * 1.45)), left = W / 2 - wide * h / 2;
+      out = [];
+      sets.forEach((r, n) => {
+        const spare = r.length > 1 ? (wide - r.reduce((s, i) => s + items[i].w, 0)) / (r.length - 1) : 0; let x = left;
+        for (const i of r) { const { w, z } = items[i]; out[i] = { x: x + w * h / 2, y: H / 2 + (n - (sets.length - 1) / 2) * h * 1.45, h: h * z, wide: w * h, turn: 0, stretch: 1, row: n }; x += (w + spare) * h; }
+      });
+      break;
+    }
     case 'zigzag': out = place(items, rows(.7, .76, { max: 5 }), space, W, H, gap, r => r % 2 ? 1 : -1); break;
     case 'tower': // one or two words to a row, all the same width
       out = place(items, rows(tall ? .8 : .5, .86, { even: false, rows: n <= 5 ? items.map((_, i) => [i]) : splitRows(items.map(i => i.w), 5) }), space, W, H, gap * .6);

@@ -3,6 +3,8 @@
 //
 // The studio hands over a "desk": the handful of things a change is allowed to touch. See studio.js.
 import { BREAKS } from './breaks.js';
+import { FILTERS } from './footage.js';
+import { VIDEO } from './sections.js';
 import { CUTS } from './cuts.js';
 import { STYLES } from './fonts.js';
 import { LAYOUTS } from './profile.js';
@@ -10,7 +12,7 @@ import { SCENES } from './scenes.js';
 import { TONES } from './tone.js';
 
 const list = o => Object.keys(o).sort();
-export const NAMES = { moods: ['auto', ...Object.keys(TONES)], letterings: list(STYLES), layouts: [...LAYOUTS].sort(), backgrounds: list(SCENES), transitions: list(CUTS), visuals: list(BREAKS) };
+export const NAMES = { moods: ['auto', ...Object.keys(TONES)], letterings: list(STYLES), layouts: [...LAYOUTS].sort(), backgrounds: list(SCENES), transitions: list(CUTS), visuals: list(BREAKS), filters: Object.keys(FILTERS) };
 
 const STAMPS = /^\s*(?:\[\d+:\d+(?:\.\d+)?\]\s*)+/, TAG = /\{(\w+)\}/g;
 const words = raw => raw.replace(STAMPS, '').replace(TAG, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -24,7 +26,7 @@ function sung(lyrics) {
 }
 
 /** Everything Claude gets to know about the video. No sound, only this. */
-export function describe({ lyrics, film, settings, title, artist, length }) {
+export function describe({ lyrics, film, sections, settings, title, artist, length }) {
   const shown = new Map();
   for (const i of film.items) if (i.kind === 'line') { const key = loose(i.words.map(w => w.text).join('')); shown.set(key, [...(shown.get(key) || []), i]); }
   const seen = new Map();
@@ -34,7 +36,8 @@ export function describe({ lyrics, film, settings, title, artist, length }) {
     return { line: n + 1, text, tags, ...now && { from: round(now.start), to: round(now.end), lettering: now.style, layout: now.layout, background: now.visual || now.scene, ...now.cut && { transition: now.cut.name } } };
   });
   const parts = film.items.filter(i => i.kind === 'break').map((i, n) => ({ part: n + 1, from: round(i.start), to: round(i.end), visual: i.visual }));
-  return { title, artist, length_in_seconds: round(length), settings, lines, instrumental_parts: parts };
+  const chapters = sections.map((s, i) => ({ section: i + 1, name: s.name, from: round(s.start), to: round(sections[i + 1]?.start ?? length), changed: s.look }));
+  return { title, artist, length_in_seconds: round(length), settings, sections: chapters, lines, instrumental_parts: parts };
 }
 
 const bad = why => { throw new Error(why); };
@@ -42,6 +45,13 @@ const between = (x, lo, hi, what) => Number.isFinite(x) && x >= lo && x <= hi ? 
 const KINDS = [['lettering', STYLES], ['layout', Object.fromEntries(LAYOUTS.map(l => [l, 1]))], ['background', SCENES], ['transition', CUTS]];
 function row(desk, n) { return sung(desk.lyrics)[n - 1]?.row ?? bad(`there is no line ${n}`); }
 function rewrite(desk, at, raw) { const all = desk.lyrics.split(/\r?\n/); all[at] = raw; desk.lyrics = all.join('\n'); }
+
+/** Change one thing about a section's look. Without a key, forget all of it. */
+function own(desk, n, key, value) {
+  const s = desk.sections[n - 1] || bad(`there is no section ${n}`);
+  if (!key) s.look = {}; else if (value === null) delete s.look[key]; else s.look[key] = value;
+  desk.moved_sections = true;
+}
 
 const DO = {
   mood(desk, { name }) { if (!NAMES.moods.includes(name)) bad(`no mood called ${name}`); desk.tone = name; },
@@ -87,6 +97,28 @@ const DO = {
   follow(desk, { low, high }) { between(low, 20, 15000, 'the low end'); between(high, low * 1.2, 16000, 'the high end'); desk.range = [Math.round(low), Math.round(high)]; },
   shift_words(desk, { seconds }) { desk.nudge = round(desk.nudge + between(seconds, -10, 10, 'the shift')); },
   shuffle(desk) { desk.shuffle++; },
+
+  section_mood(desk, { section, name }) { if (name !== 'song' && !Object.hasOwn(TONES, name)) bad(`no mood called ${name}`); own(desk, section, 'tone', name === 'song' ? null : name); },
+  section_letterings(desk, { section, names }) { const odd = names.find(n => !Object.hasOwn(STYLES, n)); if (odd) bad(`no lettering called ${odd}`); own(desk, section, 'letterings', names.length ? names : null); },
+  section_layout(desk, { section, name }) { if (name !== 'mixed' && !LAYOUTS.includes(name)) bad(`no layout called ${name}`); own(desk, section, 'layout', name === 'mixed' ? null : name); },
+  section_colours(desk, { section, background, accent, second }) {
+    for (const c of [background, accent, second]) if (!/^#[0-9a-f]{6}$/i.test(c)) bad(`${c} isn't a colour`);
+    own(desk, section, 'colours', { background, accent, second });
+  },
+  section_background(desk, { section, kind, name }) {
+    if (kind === 'cells' && !Object.hasOwn(SCENES, name)) bad(`no background called ${name}`);
+    if (kind === 'visual' && !Object.hasOwn(BREAKS, name)) bad(`no visual called ${name}`);
+    if (!['song', 'plain', 'cells', 'visual', 'video'].includes(kind)) bad(`no background of the kind ${kind}`);
+    own(desk, section, 'back', kind === 'song' ? null : kind === 'cells' || kind === 'visual' ? { kind, name } : { kind });
+  },
+  section_video(desk, { section, filter, strength, dim, blur, zoom, clip_start, speed }) {
+    if (!Object.hasOwn(FILTERS, filter)) bad(`no filter called ${filter}`);
+    own(desk, section, 'back', { kind: 'video' });
+    own(desk, section, 'video', { ...VIDEO, filter, strength: between(strength, 0, 1, 'filter strength'), dim: between(dim, 0, .9, 'darkness'), blur: between(blur, 0, 1, 'blur'), zoom: between(zoom, 1, 3, 'zoom'), from: clip_start < 0 ? null : between(clip_start, 0, 36000, 'the clip start'), speed: between(speed, .25, 2, 'speed') });
+  },
+  section_dials(desk, { section, size, motion }) { own(desk, section, 'size', between(size, .6, 1.4, 'size')); own(desk, section, 'motion', between(motion, 0, 1.5, 'motion')); },
+  section_words(desk, { section, show }) { own(desk, section, 'words', show ? null : false); },
+  section_reset(desk, { section }) { own(desk, section); },
 };
 
 /** Do every change that makes sense. Returns how many, and what was turned down and why. */

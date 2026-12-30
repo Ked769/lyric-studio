@@ -2,18 +2,23 @@
 // draw and encode, one at a time. It draws with the same code as the preview.
 import { createAudio } from './audio.js';
 import { createFilm } from './film.js';
+import { Reel } from './footage.js';
+import { av1Config, av1Sample } from './mp4.js';
 
-let film, canvas, ctx, encoder, job, samples = [], config, problem;
+let film, reel, canvas, ctx, encoder, job, samples = [], config, problem;
 
-function setUp({ recipe, encoder: settings, width, height, fps, from }) {
+function setUp({ recipe, footage, encoder: settings, width, height, fps, from }) {
   film = createFilm({ ...recipe, audio: createAudio(recipe.audio) });
+  if (footage) { reel = new Reel(footage.blob, footage.info); film.footage = { picture: () => reel.current }; }
+  const av1 = settings.codec.startsWith('av01');
   canvas = new OffscreenCanvas(width, height);
   ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
   encoder = new VideoEncoder({
     output(chunk, meta) {
       config ||= meta?.decoderConfig?.description;
-      const data = new Uint8Array(chunk.byteLength);
+      let data = new Uint8Array(chunk.byteLength);
       chunk.copyTo(data);
+      if (av1) { if (chunk.type === 'key') config ||= av1Config(data); data = av1Sample(data); }
       samples.push({ data, key: chunk.type === 'key' });
     },
     error: err => { problem ||= err; },
@@ -28,6 +33,8 @@ async function drawPiece({ index, start, count }) {
   for (let i = 0; i < count; i++) {
     if (problem) throw problem;
     const n = start + i;
+    const clip = reel && film.clip(from + n / fps);
+    if (clip) await reel.load(clip.time);
     film.draw(ctx, width, height, from + n / fps);
     const frame = new VideoFrame(canvas, { timestamp: Math.round(n * 1e6 / fps), duration: Math.round(1e6 / fps) });
     encoder.encode(frame, { keyFrame: i === 0 });

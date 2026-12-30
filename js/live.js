@@ -107,6 +107,7 @@ function frame(now) {
   const s = show, dt = Math.min(.1, (now - s.before) / 1000);
   s.before = now;
   if (s.state === 'following') walk(s, dt, now);
+  s.film.follow?.(s.place); // keeps the original video in step, if it's used
   s.film.draw(ctx, stage.width, stage.height, s.place);
   hud(now);
   requestAnimationFrame(frame);

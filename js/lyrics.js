@@ -21,6 +21,7 @@ import { BIG, cutFor, CUTS, MILD } from './cuts.js';
 import { actFor, clashes, TONES } from './tone.js';
 import { alignWords, captionLag, findOffset, introShift, matchHeard, paceOf, USUAL, weightOf } from './voice.js';
 import { clamp, hash, pick, seedOf } from './paint.js';
+import { sectionIndex, VIDEO } from './sections.js';
 
 const GAP = 4; // this many seconds without singing counts as a breakdown
 const STAMP = /\[(\d+):(\d+(?:\.\d+)?)\]/g;
@@ -168,21 +169,45 @@ function cutAtChanges(audio, start, end, hold = 1) {
   return [...cuts, end];
 }
 
-export function buildTimeline({ lines, tagged }, audio, profile, { only = null, cuts = true } = {}) {
-  const show = [], tone = TONES[profile.tone] || TONES.party, { duration } = audio, seen = new Map(), usedVisuals = [];
-  const cast = (only?.length ? only : profile.cast).filter(n => STYLES[n]);
+/** sections: see sections.js. profileFor(mood) gives the profile for a section that wants another mood. */
+export function buildTimeline({ lines, tagged }, audio, song, { only = null, cuts: songCuts = true, sections = [{ start: 0, look: {} }], profileFor = () => song } = {}) {
+  const show = [], { duration } = audio, seen = new Map(), usedVisuals = [];
   let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
+  // What applies right now. These change when a new section begins
+  let look, profile, tone, cast, cuts, spread, section = -1;
+  const enter = t => {
+    const n = sectionIndex(sections, t);
+    if (n === section) return;
+    section = n; look = sections[n].look;
+    profile = look.tone ? profileFor(look.tone) : song; tone = TONES[profile.tone] || TONES.party;
+    const own = look.letterings?.filter(l => STYLES[l]);
+    cast = own?.length ? own : (only?.length && !look.tone ? only : profile.cast).filter(l => STYLES[l]);
+    cuts = look.back?.kind !== 'video' && (look.cuts ?? songCuts);
+    spread = { heavy: 12, sad: 18, tender: 18, dreamy: 16 }[profile.tone] || 13;
+    if (n) { stanza++; scene = null; }
+  };
+  /** What a section says about the background, on top of what the song had in mind. */
+  const placed = place => {
+    const { kind, name } = look.back || {};
+    return kind === 'cells' && SCENES[name] ? { scene: name, cells: true } : kind === 'visual' && BREAKS[name] ? { scene: 'idle', visual: name } : kind === 'plain' ? { scene: 'idle', plain: true } : kind === 'video' ? { scene: 'idle', video: { ...VIDEO, ...look.video } } : place;
+  };
+  const belongs = () => ({ section, mood: profile.tone, own: { size: look.size ?? 1, motion: look.motion ?? 1, colours: look.colours || null, silent: look.words === false, enter: look.enter } });
 
   let lastCut = -99, lastBig = -99, recent = [];
-  const spread = { heavy: 12, sad: 18, tender: 18, dreamy: 16 }[profile.tone] || 13;
   const big = lines.flatMap(l => l.words).filter(w => BIG.has(cutFor(w.text))).map(w => w.start), bigSoon = t => big.some(b => b > t && b < t + spread);
   /** Somewhere new, that isn't where we are. */
   const freshScene = (n, not) => {
+    if (tone.plain) return { scene: 'idle', plain: true };
     const dice = hash(profile.seed & 0xffff, n + 900);
     return { scene: pick(profile.scenes.filter(s => s !== not), Math.floor(dice * 97)), visual: dice > 1 - tone.behind ? pick(profile.visualsFor(tone === TONES.heavy ? .65 : .35).slice(0, 9), Math.floor(dice * 997)) : null };
   };
 
   const addBreak = (start, end) => {
+    // sections that begin inside the gap split it
+    const inner = sections.map(s => s.start).filter(s => s > start + .5 && s < end - .5);
+    [start, ...inner].forEach((s, i, all) => { enter(s); breakUp(s, all[i + 1] ?? end); });
+  };
+  const breakUp = (start, end) => {
     // A {tunnel} written inside the gap starts a new part exactly there
     const tags = tagged.map(t => ({ from: Math.max(start, t.time), visual: t.tags.find(v => BREAKS[v]) })).filter(t => t.visual && t.from < end - .5 && t.from >= start && t.from - start < end - start);
     const parts = [...(tags[0]?.from > start + .5 ? [{ from: start }] : []), ...tags];
@@ -195,27 +220,29 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
         let energy = 0;
         for (let k = 0; k < 8; k++) energy += audio.level(from + (to - from) * (k + .5) / 8) / 8;
         const fits = profile.visualsFor(clamp(energy * 1.15)).filter(v => !usedVisuals.slice(-Math.min(12, tone.visuals ? tone.visuals.length - 4 : 12)).includes(v));
-        const visual = i === 0 && part.visual || fits[0];
+        const visual = i === 0 && part.visual || (look.back?.kind === 'visual' && BREAKS[look.back.name] ? look.back.name : fits[0]);
         usedVisuals.push(visual);
-        show.push({ kind: 'break', start: from, end: to, opening: from === 0, visual, energy, seed: profile.seed + show.length * 7, stanza: stanza++ });
+        show.push({ kind: 'break', start: from, end: to, opening: from === 0, visual, energy, seed: profile.seed + show.length * 7, stanza: stanza++, ...belongs(), ...look.back && look.back.kind !== 'visual' && placed({}) });
       });
     });
   };
 
   lines.forEach((line, i) => {
     if (line.start - free > GAP) { addBreak(free, line.start - .06); scene = null; }
-    else if (++count % tone.verse === 0) stanza++; // singers who never stop still get a change of scenery
+    enter(line.start);
+    if (line.start - free <= GAP && ++count % tone.verse === 0) stanza++; // singers who never stop still get a change of scenery
     const words = line.words, end = Math.min(line.next - .02, words.at(-1).end + 1.1);
-    const key = words.map(w => w.text.toLowerCase()).join(' '), seed = (seedOf(key) ^ profile.seed & 0xffff) >>> 0;
+    const said = words.map(w => w.text.toLowerCase()).join(' '), seed = (seedOf(said) ^ profile.seed & 0xffff) >>> 0;
+    const key = said + [look.tone, look.letterings, look.layout].join(); // it only looks the same in a part that looks the same
 
     // A repeated line gets its old look back, so choruses feel like choruses.
     // Anything new just avoids looking like the line right before it.
     const old = seen.get(key), others = list => list.length > 1 ? list.filter(x => x !== previous && x !== lastLayout) : list;
     const style = line.tags.find(t => STYLES[t]) || old?.style || pick(others(cast), seed);
     const asked = line.tags.find(t => LAYOUTS.includes(t));
-    let layout = asked || old?.layout || pick(others(profile.layouts), seed >>> 5);
+    let layout = asked || (LAYOUTS.includes(look.layout) ? look.layout : null) || old?.layout || pick(others(profile.layouts), seed >>> 5);
     // One word at a time is a trump card: short lines only, and not again for half a minute
-    if (layout === 'big' && !asked && (words.length > 4 || line.start - lastBig < 30)) layout = pick(others(profile.layouts.filter(l => l !== 'big')), seed >>> 5);
+    if (layout === 'big' && !asked && !look.layout && (words.length > 4 || line.start - lastBig < 30)) layout = pick(others(profile.layouts.filter(l => l !== 'big')), seed >>> 5);
     if (layout === 'big') lastBig = line.start;
     seen.set(key, { style, layout });
     previous = style; lastLayout = layout;
@@ -225,7 +252,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
     const acted = words.map((w, n) => {
       const meaning = meaningOf(w.text);
       if (!meaning) return w;
-      const fits = meaning.letters.filter(l => STYLES[l] && l !== style && !clashes(tone, STYLES[l].moods)), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
+      const fits = meaning.letters.filter(l => STYLES[l] && l !== style && !clashes(tone, STYLES[l].moods) && (!tone.strict || tone.likes.includes(l))), own = !only?.length && !look.letterings?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
       if (own) special++;
       return { ...w, act: actFor(tone, meaning.act), style: own ? pick(fits, profile.seed + n) : null };
     });
@@ -235,7 +262,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
     const known = words.map(w => lookup(w.text.replace(/[^\p{L}]/gu, ''))).filter(Boolean).at(-1);
     const wanted = line.tags.find(t => Object.hasOwn(SCENES, t));
     if (wanted) { scene = { scene: wanted }; sceneAge = 0; }
-    else if (known) { scene = known; sceneAge = 0; }
+    else if (known && !tone.plain) { scene = known; sceneAge = 0; }
     else if (!scene || ++sceneAge > 2) { scene = freshScene(i); sceneAge = 0; }
 
     // Some words are worth a transition, right as they're sung. Not too many: it's the surprise
@@ -249,11 +276,11 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
       const paper = n => !!profile.palettes[n % profile.palettes.length].paper;
       let to = stanza + 1;
       while (paper(to) !== paper(stanza)) to++;
-      cut = { name, from: w.start, to: { ...freshScene(i + 500, scene.scene), stanza: to } };
+      cut = { name, from: w.start, to: { ...placed(freshScene(i + 500, scene.scene)), stanza: to } };
       lastCut = w.start; recent = [...recent, name].slice(-3); // the same trick twice in a row isn't a trick any more
       break;
     }
-    show.push({ kind: 'line', asked: asked === 'big', cut, start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    show.push({ kind: 'line', asked: asked === 'big', cut, start: line.start, end, words: acted, style, layout, seed, stanza, ...belongs(), ...wanted ? scene : placed(scene) });
     if (cut) { const { stanza: to, ...place } = cut.to; stanza = to; scene = place; sceneAge = 0; } // and that's where we are now
     free = end;
   });

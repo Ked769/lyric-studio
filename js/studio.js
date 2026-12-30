@@ -4,12 +4,15 @@ import { apply, describe, NAMES } from './chat.js';
 import { DEMO, makeDemoSong } from './demo.js';
 import { createFilm } from './film.js';
 import { focusOn, RANGES } from './focus.js';
+import { setUpEditor } from './editor.js';
+import { readMp4 } from './footage.js';
 import { drawWord, measure, STYLES } from './letters.js';
 import { goLive, listInputs } from './live.js';
 import { buildTimeline, isTimed, linesToAlign, parse, readLyrics, stamp } from './lyrics.js';
 import { profileOf } from './profile.js';
 import { TONES } from './tone.js';
-import { renderVideo, SHAPES } from './render.js';
+import { renderVideo, SHAPES, SIZES } from './render.js';
+import { endOf, guessSections, sectionIndex, tidy } from './sections.js';
 import { clamp } from './paint.js';
 import { hearVoice } from './voice.js';
 
@@ -24,6 +27,10 @@ let sheet = null;      // the lyrics with a time for every word, from readLyrics
 let shuffle = 0;       // which roll of the dice we're on
 let nudge = 0;         // seconds, from the - and + buttons
 let tweak = plain();   // size, motion and colours, from the chat box
+let sections = null;   // the parts of the song, once somebody has changed them. null means go by our guess
+let parts = [];        // the ones in use, guessed or not
+let footage = null;    // { blob, info, video, name }, the original video or a clip
+let fetching = false;
 let only = new Set();  // letterings picked by hand. Empty means the song decides
 let at = 0;            // where we are when paused
 let playing = null;    // { source, since } while the song runs
@@ -39,10 +46,12 @@ function say(message, bad = false) { $('status').textContent = message; $('statu
 
 // ---- loading a song ----
 
-async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [] }) {
+async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [], clip = null }) {
   stop();
   at = 0;
   song = null;
+  dropFootage();
+  past = []; future = []; editor.reset();
   say('listening to the song…');
   const audio = await listen(buffer, p => say(`listening to the song… ${Math.round(p * 100)}%`));
   const voice = await hearVoice(buffer, p => say(`looking for the voice… ${Math.round(p * 100)}%`));
@@ -59,16 +68,20 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [] 
   newTalk();
   for (const b of ['play', 'tap', 'render', 'shuffle', 'golive', 'say', 'send']) $(b).disabled = false;
   rebuild();
+  known = settings();
   if (!$('lyrics').value.trim()) say('no lyrics found. Paste some in, then use tap timing');
   else if (!isTimed($('lyrics').value)) say('these lyrics have no timing yet. Use tap timing');
   else say(howItWent());
   alignVoice(); // takes a while the first time, so let people play with the rest meanwhile
+  if (clip) useFootage(clip, clip.name).catch(() => {}); // the file had a picture in it as well
+  else if (sections?.some(s => s.look.back?.kind === 'video')) getFootage();
 }
 
 /** Put every control back the way it was saved. */
 function settle(saved) {
   shuffle = saved?.shuffle || 0; nudge = saved?.nudge || 0; only = new Set((saved?.only || []).filter(n => STYLES[n])); $('snap').checked = saved?.snap ?? true;
-  tweak = { ...plain(), ...saved?.tweak };
+  tweak = { ...plain(), ...saved?.tweak }; $('size').value = tweak.size; $('motion').value = tweak.motion;
+  sections = tidy(saved?.sections, song.buffer.duration);
   $('tone').value = TONES[saved?.tone] ? saved.tone : 'auto'; $('cuts').checked = saved?.cuts ?? true;
   setRange(saved?.range || 'bass', saved?.low, saved?.high);
 }
@@ -111,7 +124,7 @@ $('file').onchange = e => {
     say('opening…');
     const buffer = await sound.decodeAudioData(await file.arrayBuffer());
     const [, artist = '', title] = file.name.replace(/\.\w+$/, '').match(/^(?:(.*?) - )?(.*)$/);
-    await loadSong({ id: `file:${file.name}`, title, artist, lyrics: '', buffer });
+    await loadSong({ id: `file:${file.name}`, title, artist, lyrics: '', buffer, clip: file.type.startsWith('video/') ? file : null });
   });
   e.target.value = '';
 };
@@ -146,22 +159,53 @@ function rebuild(relook = false) {
     sheet.exact = !!aligned;
   }
   const profile = profileOf(audio, sheet.lines, title, shuffle, $('tone').value, tweak);
+  parts = sections || guessSections(sheet.lines, buffer.duration);
+  // Sections in another mood get a profile of their own, and the film needs their colours
+  const moods = new Map(), profileFor = tone => { if (!moods.has(tone)) moods.set(tone, profileOf(audio, sheet.lines, title, shuffle, tone, tweak)); return moods.get(tone); };
   // The whole song decides what it looks like. Only the chosen range makes it move.
   const cuts = { ...audio, beats: focus.beats, beatIndex: focus.beatIndex };
-  film = createFilm({ audio: focus, timeline: buildTimeline(sheet, cuts, profile, { only: [...only], cuts: $('cuts').checked }), profile, title, artist });
+  const timeline = buildTimeline(sheet, cuts, profile, { only: [...only], cuts: $('cuts').checked, sections: parts, profileFor });
+  profile.sets = Object.fromEntries([...moods].map(([tone, p]) => [tone, p.palettes]));
+  film = createFilm({ audio: focus, timeline, profile, title, artist });
+  film.footage = { picture: () => footage && footage.video.readyState >= 2 ? footage.video : null };
+  film.follow = t => followFootage(t, true);
   $('tone').options[0].text = $('tone').value === 'auto' ? `auto (${TONES[profile.tone].label})` : 'auto';
   $('mood').textContent = profile.bpm ? `${profile.bpm} bpm` : '';
   $('nudge').textContent = `${nudge > 0 ? '+' : ''}${nudge.toFixed(2)}s`;
   $('unshuffle').disabled = !shuffle;
   showCast(only.size ? [...only] : profile.cast, profile.palettes[0]);
   drawTrackBase();
+  editor.draw();
+  guessSize();
   paint();
 }
-const settings = () => JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, tone: $('tone').value, cuts: $('cuts').checked, range: $('range').value, low: Number($('low').value), high: Number($('high').value), tweak });
+const settings = () => JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, tone: $('tone').value, cuts: $('cuts').checked, range: $('range').value, low: Number($('low').value), high: Number($('high').value), tweak, sections });
 function save() { if (song) localStorage.setItem(`song:${song.id}`, settings()); }
-function changed(relook) { save(); rebuild(relook); }
+
+// ---- undo ----
+
+let past = [], future = [], known = null, lastId = null, lastTime = 0;
+/** Remember how things were before this change. Changes in a row with the same id count as one. */
+function remember(id) {
+  const now = settings();
+  if (known && known !== now && !(id && id === lastId && performance.now() - lastTime < 1200)) { past.push(known); if (past.length > 100) past.shift(); }
+  if (known !== now) future = [];
+  known = now; lastId = id; lastTime = performance.now();
+  $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+}
+async function travel(from, to) {
+  if (!from.length || rendering) return;
+  const here = settings();
+  await takeOver(JSON.parse(here), JSON.parse(from.at(-1)), true);
+  to.push(here); known = from.pop(); lastId = null;
+  $('undo').disabled = !past.length; $('redo').disabled = !future.length;
+}
+$('undo').onclick = () => travel(past, future);
+$('redo').onclick = () => travel(future, past);
+
+function changed(relook, id, quiet) { if (!quiet) remember(id); save(); rebuild(relook); }
 let typing;
-for (const id of ['lyrics', 'title', 'artist']) $(id).addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { changed(); if (id === 'lyrics') alignVoice(); }, 600); });
+for (const id of ['lyrics', 'title', 'artist']) $(id).addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { changed(false, id); if (id === 'lyrics') alignVoice(); }, 600); });
 $('earlier').onclick = () => { nudge = Math.round((nudge - .05) * 100) / 100; changed(); };
 $('later').onclick = () => { nudge = Math.round((nudge + .05) * 100) / 100; changed(); };
 $('snap').onchange = () => { changed(); if (song) say(howItWent()); };
@@ -245,6 +289,77 @@ setRange('bass');
 
 $('tone').append(new Option('auto', 'auto'), ...Object.entries(TONES).map(([name, t]) => new Option(t.label, name)));
 $('tone').onchange = $('cuts').onchange = () => changed(true);
+for (const id of ['size', 'motion']) $(id).oninput = () => { tweak[id] = Number($(id).value); changed(true, id); };
+
+// ---- tabs ----
+
+function openTab(name) {
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.tab === name);
+  for (const p of document.querySelectorAll('.panel')) p.hidden = p.dataset.panel !== name;
+  localStorage.setItem('tab', name);
+}
+for (const b of $('tabs').children) b.onclick = () => openTab(b.dataset.tab);
+openTab(['song', 'look', 'sections', 'export'].includes(localStorage.getItem('tab')) ? localStorage.getItem('tab') : 'song');
+
+// ---- the original video ----
+
+function dropFootage() { if (footage) { footage.video.pause(); URL.revokeObjectURL(footage.video.src); } footage = null; }
+async function useFootage(blob, name) {
+  const info = await readMp4(blob), mine = song;
+  const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto', src: URL.createObjectURL(blob) });
+  await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error('This browser can\'t play that video. An MP4 file works best.')); });
+  if (song !== mine) return;
+  dropFootage();
+  footage = { blob, info, video, name };
+  video.onseeked = () => { if (!playing) paint(); };
+  editor.show(); paint();
+}
+async function getFootage() {
+  if (fetching || !song) return;
+  const mine = song;
+  fetching = true; editor.show();
+  say('getting the original video…');
+  try {
+    const { video } = await ask('/api/footage', { id: song.id });
+    const blob = await (await fetch(video)).blob();
+    if (song === mine) { await useFootage(blob, 'the original video'); say('got the original video'); }
+  } catch (err) { console.error(err); if (song === mine) say(err.message, true); }
+  fetching = false; editor.show();
+}
+/** Keep the video on the right second. It plays by itself, and only gets corrected when it drifts. */
+function followFootage(t, running) {
+  if (!footage) return;
+  const { video } = footage, clip = film?.clip(t);
+  if (!clip) return void (video.paused || video.pause());
+  const want = clamp(clip.time, 0, Math.max(0, video.duration - .05)), off = Math.abs(video.currentTime - want), over = clip.time >= video.duration - .05;
+  if (running && !over) {
+    if (video.playbackRate !== clip.speed) video.playbackRate = clip.speed;
+    if (off > .12 && !video.seeking) video.currentTime = want;
+    if (video.paused) video.play().catch(() => {});
+  } else {
+    if (!video.paused) video.pause();
+    if (off > .02 && !video.seeking) video.currentTime = want;
+  }
+}
+
+// ---- sections (editor.js does the work) ----
+
+const editor = setUpEditor({
+  sections: () => parts, now: () => now(), seek: t => seek(t), duration: () => song.buffer.duration, say, openTab, getFootage,
+  change(fn, id) { if (!song || rendering) return; const copy = structuredClone(parts); fn(copy); sections = tidy(copy, song.buffer.duration); changed(true, id); },
+  forget() { sections = null; changed(true); },
+  item: i => film?.items.find(q => q.section === i),
+  /** The nearest moment where something new begins anyway, so a section never starts halfway a line. */
+  snap(t) {
+    const line = film.items[film.indexAt(t)];
+    if (line?.kind !== 'line') return Math.round(t * 100) / 100;
+    const next = film.items.find(q => q.start > t)?.start ?? song.buffer.duration;
+    return Math.max(0, Math.round((t - line.start < next - t ? line.start : next) * 100) / 100 - .06);
+  },
+  footage: () => ({ ready: !!footage, busy: fetching, name: footage?.name, canGet: !footage && /^[\w-]{11}$/.test(song?.id || '') }),
+  openClip: file => useFootage(file, file.name).catch(err => say(err.message, true)),
+  pickLetters(have, done) { pickFor = { set: new Set(have), done }; showCabinet(); },
+});
 
 // ---- asking for changes ----
 
@@ -259,13 +374,13 @@ function bubble(who, text) {
   $('talk').hidden = false; $('talk').append(p); $('talk').scrollTop = 1e6;
   return p;
 }
-/** Take over settings that were changed by the chat, or by undoing it. */
-async function takeOver(before, then) {
+/** Take over settings that were changed by the chat, or by undoing something. */
+async function takeOver(before, then, quiet = false) {
   const range = [$('low').value, $('high').value].join();
   $('title').value = then.title; $('artist').value = then.artist; $('lyrics').value = then.lyrics;
   settle(then);
   if (range !== [$('low').value, $('high').value].join()) await listenToRange();
-  changed(before.lyrics === then.lyrics && before.nudge === then.nudge);
+  changed(before.lyrics === then.lyrics && before.nudge === then.nudge, null, quiet);
   alignVoice(); // does nothing when the words are still the same
 }
 async function undo(step) {
@@ -285,20 +400,21 @@ $('ask').onsubmit = async e => {
   const wait = bubble('claude waiting', 'thinking…');
   const request = [...talk, { role: 'user', text: news + text }];
   try {
-    const state = describe({ lyrics: now.lyrics, film, title: now.title, artist: now.artist, length: mine.buffer.duration, settings: {
-      mood: now.tone, mood_now: film.recipe.profile.tone, letterings: now.only.length ? now.only : 'chosen by the song', letterings_now: film.recipe.profile.cast, transitions: now.cuts, size: tweak.size, motion: tweak.motion, colours: tweak.paint, follow: [now.low, now.high],
+    const state = describe({ lyrics: now.lyrics, film, sections: parts, title: now.title, artist: now.artist, length: mine.buffer.duration, settings: {
+      footage: footage ? 'loaded' : /^[\w-]{11}$/.test(mine.id) ? 'can be fetched' : 'none, the person has to open a clip', mood: now.tone, mood_now: film.recipe.profile.tone, letterings: now.only.length ? now.only : 'chosen by the song', letterings_now: film.recipe.profile.cast, transitions: now.cuts, size: tweak.size, motion: tweak.motion, colours: tweak.paint, follow: [now.low, now.high],
     } });
     const { reply, changes } = await ask('/api/chat', { talk: request, state, names: NAMES });
     if (song !== mine) return; // somebody opened another song in the meantime
     if (changes.length && rendering) throw new Error('A render is running, so nothing was changed. Ask again when it\'s done.');
     if (changes.length && settings() !== before) throw new Error('You changed something while Claude was thinking, so nothing was touched. Ask again.');
     // work on a copy, then take it over in one go
-    const desk = { ...now, tweak: structuredClone(tweak), range: null, parts: film.items.filter(i => i.kind === 'break'), moved: nudge + sheet.info.moved, timed: isTimed(now.lyrics) };
+    const desk = { ...now, tweak: structuredClone(tweak), range: null, sections: structuredClone(parts), parts: film.items.filter(i => i.kind === 'break'), moved: nudge + sheet.info.moved, timed: isTimed(now.lyrics) };
     const { done, refused } = apply(desk, changes);
     if (done) {
       const [low, high] = desk.range || [now.low, now.high], known = Object.keys(RANGES).find(r => RANGES[r][1] === low && RANGES[r][2] === high);
-      await takeOver(now, { ...now, lyrics: desk.lyrics, tone: desk.tone, only: desk.only, cuts: desk.cuts, nudge: desk.nudge, shuffle: desk.shuffle, tweak: desk.tweak, ...desk.range && { range: known || 'own', low, high } });
+      await takeOver(now, { ...now, lyrics: desk.lyrics, tone: desk.tone, only: desk.only, cuts: desk.cuts, nudge: desk.nudge, shuffle: desk.shuffle, tweak: desk.tweak, sections: desk.moved_sections ? desk.sections : now.sections, ...desk.range && { range: known || 'own', low, high } });
     }
+    if (done && !footage && parts.some(s => s.look.back?.kind === 'video')) getFootage();
     talk = [...request, { role: 'assistant', text: reply || 'Done.' }];
     news = refused.length ? `[The studio turned down ${refused.length} of your changes: ${refused.slice(0, 5).join('; ')}.]\n` : '';
     wait.className = 'claude'; wait.textContent = reply || 'Done.';
@@ -331,23 +447,31 @@ function sample(name, pal = SAMPLE) {
 }
 function showCast(names, pal) { $('cast').replaceChildren(...names.slice(0, 10).map(n => sample(n, pal))); }
 
-$('browse').onclick = () => {
+let pickFor = null; // { set, done } while picking for one section instead of the whole song
+$('browse').onclick = () => { pickFor = null; showCabinet(); };
+function showCabinet() {
   if (!$('shelf').children.length) for (const [name, style] of Object.entries(STYLES)) {
     const button = document.createElement('button');
     button.append(sample(name), name);
     button.dataset.find = [name, ...style.moods].join(' ');
-    button.onclick = () => { if (!only.delete(name)) only.add(name); showPicked(); changed(true); };
+    button.onclick = () => {
+      const set = pickFor ? pickFor.set : only;
+      if (!set.delete(name)) set.add(name);
+      showPicked();
+      if (pickFor) pickFor.done([...set]); else changed(true);
+    };
     $('shelf').append(button);
   }
   showPicked();
   $('cabinet').showModal();
-};
+}
 function showPicked() {
-  [...$('shelf').children].forEach(b => b.setAttribute('aria-pressed', only.has(b.dataset.find.split(' ')[0])));
-  $('picked').textContent = only.size ? `only using these ${only.size}` : 'the song picks its own';
+  const set = pickFor ? pickFor.set : only, whose = pickFor ? 'this section' : 'the song';
+  [...$('shelf').children].forEach(b => b.setAttribute('aria-pressed', set.has(b.dataset.find.split(' ')[0])));
+  $('picked').textContent = set.size ? `${whose} only uses these ${set.size}` : `${whose} picks its own`;
 }
 $('filter').oninput = () => { const want = $('filter').value.toLowerCase().trim(); for (const b of $('shelf').children) b.hidden = !b.dataset.find.includes(want); };
-$('clear').onclick = () => { only.clear(); showPicked(); changed(true); };
+$('clear').onclick = () => { if (pickFor) { pickFor.set.clear(); pickFor.done([]); } else { only.clear(); changed(true); } showPicked(); };
 $('close').onclick = () => $('cabinet').close();
 
 // ---- playing ----
@@ -359,6 +483,7 @@ function stop() {
   playing.source.stop();
   playing = null;
   $('play').textContent = 'play';
+  footage?.video.pause();
 }
 function start() {
   if (!song || playing) return;
@@ -380,21 +505,35 @@ function seek(t) {
 }
 function tick() {
   if (!playing) return;
+  const t = now(), i = Math.min(editor.chosen, parts.length - 1);
+  if ($('loop').checked && !tapping && (t >= endOf(parts, i, song.buffer.duration) - .02 || t < parts[i].start - .1)) return seek(parts[i].start);
+  if (!$('loop').checked) editor.follow(t);
   paint();
   requestAnimationFrame(tick);
 }
-$('play').onclick = () => playing ? stop() : start();
+$('play').onclick = () => { if (playing) stop(); else { if (!$('loop').checked) editor.release(); start(); } };
 
 function paint() {
   if (rendering) return; // the stage is showing the render
   const [w, h] = SHAPES[$('shape').value].map(n => n / 2);
   if (stage.width !== w || stage.height !== h) { stage.width = w; stage.height = h; }
-  if (film) film.draw(stageCtx, w, h, now());
+  if (film) { followFootage(now(), !!playing); film.draw(stageCtx, w, h, now()); }
   drawTrack();
 }
-$('shape').onchange = paint;
+$('shape').onchange = () => { paint(); guessSize(); };
+$('quality').append(...Object.entries(SIZES).map(([name, s]) => new Option(s.label, name)));
+$('quality').value = SIZES[localStorage.getItem('quality')] ? localStorage.getItem('quality') : 'small';
+$('quality').onchange = () => { localStorage.setItem('quality', $('quality').value); guessSize(); };
+$('fps').onchange = guessSize;
+function guessSize() {
+  if (!song) return;
+  const { rate, scale = 1 } = SIZES[$('quality').value], [w, h] = SHAPES[$('shape').value].map(n => Math.round(n * scale)), mb = song.buffer.duration * (rate * ($('fps').value > 30 ? 1.5 : 1) * .8 + 160e3) / 8e6;
+  $('guess').textContent = `${w}×${h}, around ${Math.max(1, Math.round(mb / 5) * 5)} MB. ` + { small: 'Good for YouTube, Discord and newer phones. WhatsApp and older iPhones may not play it.', anywhere: 'Plays on everything, a bit softer.', best: 'Plays on everything and keeps the film grain.' }[$('quality').value];
+}
 
 addEventListener('keydown', e => {
+  const writing = e.target.matches('input:not([type=checkbox]):not([type=range]):not([type=color]), textarea');
+  if (e.ctrlKey && e.code === 'KeyZ' && !writing && song && !$('cabinet').open) { e.preventDefault(); return void (e.shiftKey ? $('redo') : $('undo')).click(); }
   if (e.target.matches('input:not([type=checkbox]), textarea, select') || $('cabinet').open || !song || rendering) return;
   if (tapping && (e.code === 'Space' || e.key === 'Escape')) {
     e.preventDefault();
@@ -513,7 +652,7 @@ $('render').onclick = async () => {
   const began = performance.now();
   try {
     const blob = await renderVideo({
-      film, buffer: song.buffer, shape: $('shape').value, fps: Number($('fps').value), signal: rendering.signal,
+      film, buffer: song.buffer, shape: $('shape').value, fps: Number($('fps').value), quality: $('quality').value, footage: footage && { blob: footage.blob, info: footage.info }, signal: rendering.signal,
       onProgress(p, canvas) {
         if (canvas) stageCtx.drawImage(canvas, 0, 0, stage.width, stage.height);
         const left = p > .03 ? (performance.now() - began) / 1000 * (1 / p - 1) : null;

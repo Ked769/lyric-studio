@@ -13,12 +13,13 @@ import { stemmed } from './words.js';
 // cells, behind, veil   how bright the cells are, how often a visual sits behind the words
 //           instead, and how much that one is turned down so you can still read
 // verse     this many lines and the colours move on
+// strict    only the letterings it likes, layouts: only these, plain: nothing moving behind the words
 // gloom     breakdowns go dark, see gloom() in guts.js
 // swap      a word that would act too cheerful does this instead
 export const TONES = {
   heavy: {
     label: 'heavy', cast: 9, clash: 'sweet party soft calm',
-    likes: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower thorn tribal bramble barbedwire stencil frantic broadside longshadow skyscraper monument footlight duskfall courtroom',
+    likes: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower thorn tribal bramble barbedwire stencil frantic broadside longshadow skyscraper monument footlight duskfall courtroom billboard halation lostsignal',
     visuals: 'gullet sinew maw veins rupture bowels clawed monolith shards inkblot sigil tunnel warp attractor chladni knot tree julia ridges blobs corona embers',
     scenes: 'throat boil veiny flame storm drip pulse', love: 'gullet sinew maw veins rupture bowels clawed',
     swap: { weep: 'drizzle', run: 'shake', love: 'beat', sparkle: 'shake', bloom: 'grow', sing: 'shout' },
@@ -27,7 +28,7 @@ export const TONES = {
   },
   sad: {
     label: 'sad', cast: 8, clash: 'party sweet wild digital',
-    likes: 'longhand typed tearstain letterpress hairline opera ink pencil telegram quill wedding feather icicle duskfall sundown',
+    likes: 'longhand typed tearstain letterpress hairline opera ink pencil telegram quill wedding feather icicle duskfall sundown projector gazette',
     visuals: 'sea willow downpour threadbare harmonograph pendulums currents contours galaxy ridges aurora pond tree inkblot threads orb attractor rose',
     scenes: 'rain snow fog waves drip wind stars', love: 'sea willow downpour threadbare',
     swap: { love: 'float', beat: 'float', shout: 'stretch', burst: 'fade', sparkle: 'fade', orbit: 'float', dance: 'swing', spin: 'swing', jump: 'rise' },
@@ -36,7 +37,7 @@ export const TONES = {
   },
   tender: {
     label: 'tender', cast: 9, clash: 'heavy dark digital',
-    likes: 'longhand letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather bigloops pearls vine halo gumdrop sundown sundial',
+    likes: 'longhand letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather bigloops pearls vine halo gumdrop sundown sundial projector embroidered gazette',
     visuals: 'harmonograph rose sunflower currents pond threadbare willow contours pendulums sea galaxy orb pebbles aurora threads butterfly',
     scenes: 'bloom sheen waves sun wind stars fog', love: 'rose sunflower pond sea',
     swap: { shout: 'grow' },
@@ -45,15 +46,24 @@ export const TONES = {
   },
   dreamy: {
     label: 'dreamy', cast: 9, clash: 'heavy retro',
-    likes: 'halo stretched hairline constellation outline hollow doubled mercury rings sculpture deco wireframe feather neon hovering duskfall footlight',
+    likes: 'halo stretched hairline constellation outline hollow doubled mercury rings sculpture deco wireframe feather neon hovering duskfall footlight halation projector',
     visuals: 'aurora galaxy butterfly currents attractor pond orb hypercube blobs carpet harmonograph julia orbitals threads contours glass sea',
     scenes: 'stars fog sheen waves bloom idle snow', love: 'aurora galaxy orb',
     swap: { shout: 'stretch' },
     move: { arrive: [1, 2, 5, 7, 8], time: .22, exit: [0, 1, 3, 7], out: .24, pop: .05, beat: .6, hit: .65, speed: .85, push: .014, fade: .3, cut: 1.8, light: .85 },
     size: .94, grain: .02, dark: .42, flood: .12, wordColour: .85, cells: .75, behind: .55, veil: .5, verse: 8, hold: 1.2,
   },
+  cinema: { // title cards: one idea, a plain deep background, and room around it. Only when asked for
+    label: 'cinema', cast: 6, clash: 'sweet digital party',
+    likes: 'billboard halation projector pulled embroidered gazette signature lostsignal sundown headline', strict: true,
+    layouts: 'overprint column centre left corner stack hero',
+    visuals: 'orb rupture veins inkblot sea aurora galaxy currents contours harmonograph embers downpour threadbare shards monolith',
+    scenes: null, love: '', plain: true, swap: { shout: 'grow', burst: 'fade', sparkle: 'fade', love: 'float', spin: 'swing', orbit: 'float' },
+    move: { arrive: [7, 7, 8, 0], time: .16, exit: [6, 6, 0], out: .16, pop: .02, beat: .35, hit: .7, speed: .8, push: .018, fade: .3, cut: 1.7, light: .5 },
+    size: .9, grain: .06, dark: .55, flood: 0, wordColour: .3, cells: .5, behind: 0, veil: .5, verse: 5, hold: 1.3,
+  },
   bold: {
-    label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched skyscraper venetian avalanche bothways', visuals: null, scenes: null, love: '', swap: {},
+    label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched skyscraper venetian avalanche bothways billboard pulled', visuals: null, scenes: null, love: '', swap: {},
     move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
     size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, verse: 9, hold: 1,
   },
@@ -63,7 +73,7 @@ export const TONES = {
     size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, verse: 9, hold: 1,
   },
 };
-for (const t of Object.values(TONES)) for (const k of ['likes', 'clash', 'love', 'visuals', 'scenes']) t[k] = t[k] === null ? null : t[k].split(' ').filter(Boolean);
+for (const t of Object.values(TONES)) for (const k of ['likes', 'clash', 'love', 'visuals', 'scenes', 'layouts']) t[k] = t[k] == null ? null : t[k].split(' ').filter(Boolean);
 
 /** What a word does in this mood: its own act, or a better behaved one. */
 export const actFor = (tone, act) => tone.swap[act] || act;

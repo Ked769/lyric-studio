@@ -5,6 +5,7 @@
 import { BREAKS } from './breaks.js';
 import { CUTS } from './cuts.js';
 import { drawGrid } from './grid.js';
+import { drawFootage } from './footage.js';
 import { gloom, LIT } from './guts.js';
 import { arrange } from './layout.js';
 import { clean, drawWord, measure, STYLES } from './letters.js';
@@ -81,31 +82,44 @@ function painted(pal, { background: bg, accent: a, second: b }) {
     : { bg, ink: mix(bg, '#000000', .65), fg: mix('#fffaf2', bg, .05), a, b, c: mix(a, bg, .45) };
 }
 
-export function createFilm({ audio, timeline, profile, title = '', artist = '' }) {
+/** smooth: no film grain. It's lovely to look at and terrible to compress. */
+export function createFilm({ audio, timeline, profile, title = '', artist = '', smooth = false }) {
   // Enough to build this exact film again somewhere else, like in a render worker
-  const { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak } = profile, tone = tuned(TONES[mood] || TONES.party, tweak || {}), move = tone.move;
-  const recipe = { audio: audio.data, timeline, title, artist, profile: { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak } };
+  const { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak, sets = {} } = profile;
+  const recipe = { audio: audio.data, timeline, title, artist, profile: { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak, sets } };
   const { palettes, seed: songSeed } = profile, lead = profile.cast[0];
 
   // The words worth showing off, for the visuals that use them
   const notable = [...new Set(timeline.flatMap(i => i.words || []).filter(w => w.act || w.text.length > 4).map(w => clean(w.text).replace(/[.,!?]+$/, '')).filter(w => w.length > 1))].slice(0, 40);
   if (!notable.length) notable.push(...clean(title || 'la').split(' ').filter(Boolean), 'OH');
 
-  const serious = tone.flood < .4;
-  const sickly = c => { const [r, g, b] = toRgb(c); return mood === 'heavy' && g > r * .95 && g > b * 1.05; }; // greens the lyrics ask for, like "garden"
-  const gridOf = ({ scene, color }, pal) => {
-    if (color && sickly(color)) color = null;
-    const base = color ? mix(pal.b, color, tone.wordColour) : mix(pal.bg, serious ? pal.a : pal.b, serious ? .85 : .7);
+  // A section can have a mood, size and motion of its own, so every item carries its tone around
+  const tones = new Map();
+  function toneOf({ mood: m = mood, own }) {
+    const size = (tweak?.size ?? 1) * (own?.size ?? 1), motion = (tweak?.motion ?? 1) * (own?.motion ?? 1), key = [m, size, motion].join();
+    if (!tones.has(key)) tones.set(key, tuned(TONES[m] || TONES.party, { size, motion: Math.min(1.3, motion) }));
+    return tones.get(key);
+  }
+  const serious = tone => tone.flood < .4;
+  const sickly = (c, tone) => { const [r, g, b] = toRgb(c); return tone.gloom && g > r * .95 && g > b * 1.05; }; // greens the lyrics ask for, like "garden"
+  const gridOf = ({ scene, color }, pal, tone) => {
+    if (color && sickly(color, tone)) color = null;
+    const base = color ? mix(pal.b, color, tone.wordColour) : mix(pal.bg, serious(tone) ? pal.a : pal.b, serious(tone) ? .85 : .7);
     return { scene, color: pal.paper ? mix(pal.bg, base, .55) : base };
   };
   /** A background without a line in front of it yet. */
-  const behind = (to, pal, start) => ({ ...to, pal, start, grid: gridOf(to, pal) });
-  const colours = (stanza, t) => { const pal = palettes[stanza % palettes.length], by = tweak?.paint?.findLast(p => t >= p.from - .1 && t < p.to - .1); return by ? painted(pal, by) : pal; };
+  const behind = (to, pal, start, tone) => ({ ...to, pal, start, tone, move: tone.move, grid: gridOf(to, pal, tone) });
+  const colours = (item, stanza, t) => {
+    let set = sets[item.mood] || palettes;
+    if (item.video) set = set.filter(p => !p.paper); // dark letters on a video never work
+    const pal = set[stanza % set.length] || palettes[0], by = tweak?.paint?.findLast(p => t >= p.from - .1 && t < p.to - .1), own = item.own?.colours;
+    return own ? painted(pal, own) : by ? painted(pal, by) : pal;
+  };
 
   // Work out the look of everything now, so drawing a frame is just drawing.
   const items = timeline.map((item, n) => {
-    const pal = colours(item.stanza ?? 0, item.start);
-    if (item.kind === 'break') return { ...item, pal };
+    const pal = colours(item, item.stanza ?? 0, item.start), tone = toneOf(item), { move } = tone;
+    if (item.kind === 'break') return { ...item, pal, tone, move, n, grid: gridOf(item.scene ? item : { scene: 'idle' }, pal, tone) };
     const words = item.words.map(w => ({ ...w, show: clean(w.text), z: ACTS[w.act]?.size || 1, room: ACTS[w.act]?.room || 1 })).filter(w => w.show);
     let { layout } = item;
     const pace = (item.end - item.start) / Math.max(1, words.length), dice = k => hash(item.seed & 0xffff, k);
@@ -114,12 +128,12 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     if (layout === 'hero' && words.length < 3) layout = 'centre';
     // Some of the chunkier lines flip to dark letters on a solid colour card
     const chunky = ['block', 'dots', 'nib', 'folded'].includes(STYLES[item.style].kind);
-    const flood = !item.cut && !pal.paper && !item.visual && layout !== 'echo' && chunky && dice(5) < tone.flood;
-    const card = serious ? pick([mix(pal.a, pal.ink, .35), pal.c], item.seed >>> 7) : pick([pal.a, pal.b, pal.c], item.seed >>> 7);
+    const flood = !item.cut && !pal.paper && !item.visual && !item.video && !item.plain && !item.cells && layout !== 'echo' && chunky && dice(5) < tone.flood;
+    const card = serious(tone) ? pick([mix(pal.a, pal.ink, .35), pal.c], item.seed >>> 7) : pick([pal.a, pal.b, pal.c], item.seed >>> 7);
     return {
-      ...item, words, layout, flood, next: item.cut && behind(item.cut.to, colours(item.cut.to.stanza, Math.max(item.start, item.cut.from)), item.cut.from), n, size: tone.size,
+      ...item, words, layout, flood, next: item.cut && behind(item.cut.to, colours(item, item.cut.to.stanza, Math.max(item.start, item.cut.from)), item.cut.from, tone), n, tone, move, size: tone.size,
       pal: flood ? { ...pal, bg: card, fg: pal.ink, ink: mix(card, pal.ink, .3), a: mix(card, pal.ink, .82), b: mix(card, '#ffffff', .85), c: mix(card, pal.ink, .9) } : pal,
-      grid: flood ? { scene: item.scene, color: mix(card, pal.ink, .45) } : gridOf(item, pal),
+      grid: flood ? { scene: item.scene, color: mix(card, pal.ink, .45) } : gridOf(item, pal, tone),
       arrive: move.arrive ? ARRIVALS[pick(move.arrive, Math.floor(dice(11) * 97))] : ARRIVALS[Math.floor(dice(11) * 7)], exit: move.exit ? EXITS[pick(move.exit, Math.floor(dice(12) * 97))] : EXITS[Math.floor(dice(12) * 6)], lean: (dice(2) - .5) * .014 * Math.min(1, move.beat + .15), places: new Map(),
     };
   }).filter(i => i.kind === 'break' || i.words.length);
@@ -131,8 +145,8 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   };
 
   /** Everything a visual might want to know about the music right now. */
-  function hear(t, pal, seed) {
-    const beats = audio.beatIndex(t), { hit, speed } = move;
+  function hear(t, pal, seed, { hit, speed }) {
+    const beats = audio.beatIndex(t);
     return {
       t, flow: audio.flow(t) * speed, audio, pal, seed, beats, snares: audio.snareCount(t), sinceBeat: beats ? t - audio.beats[beats - 1] : 9,
       kick: Math.min(1.1, audio.kick(t) * hit), snare: Math.min(1.1, audio.snare(t) * hit), hat: audio.hat(t) * hit, bass: audio.bass(t), mid: audio.mid(t), high: audio.high(t), level: audio.level(t),
@@ -146,14 +160,21 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   }
 
   function background(ctx, W, H, t, line, before) {
-    const { pal } = line, local = t - line.start;
+    const { pal, tone, move } = line, local = t - line.start;
+    if (line.video) return drawFootage(ctx, W, H, film.footage?.picture(clipAt(line, t)), line.video, pal, pad);
+    if (line.plain) { // one colour, with a little light in the middle that breathes with the low end
+      const glow = ctx.createRadialGradient(W / 2, H * .46, 0, W / 2, H * .46, Math.hypot(W, H) * .5);
+      glow.addColorStop(0, mix(pal.bg, pal.paper ? '#ffffff' : pal.c, .28 + audio.bass(t) * .16)); glow.addColorStop(1, pal.bg);
+      ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+      return;
+    }
     if (line.visual) { // a breakdown visual, turned right down so the words stay in front
       ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
-      ctx.save(); BREAKS[line.visual][0](ctx, W, H, hear(t, pal, songSeed + line.stanza)); ctx.restore();
+      ctx.save(); BREAKS[line.visual][0](ctx, W, H, hear(t, pal, songSeed + line.stanza, move)); ctx.restore();
       ctx.fillStyle = pal.bg; ctx.globalAlpha = pal.paper ? .8 : tone.veil; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
       return;
     }
-    const wipe = before?.grid && !before.visual && !before.flood && !line.flood && before.pal.bg === pal.bg;
+    const wipe = before?.grid && before.kind !== 'break' && !before.visual && !before.video && !before.plain && !before.flood && !line.flood && before.pal.bg === pal.bg;
     drawGrid(ctx, W, H, {
       now: line.grid, before: wipe ? before.grid : null, progress: easeOut(clamp(local / .7)), bg: pal.bg, flow: audio.flow(t),
       rings: audio.recentBeats(t, 3), bass: audio.bass(t), dim: line.flood ? .8 : tone.cells, count: profile.rows, look: profile.mark,
@@ -182,7 +203,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   function backdrop(ctx, W, H, t, i) {
     const line = items[i], last = items[i - 1], after = last?.next || last;
     // a transition can run on into the next line, as long as that one lives in the same place
-    const on = line.cut && t >= line.cut.from ? i : last?.cut && !line.flood && line.stanza === last.cut.to.stanza ? i - 1 : -1, from = items[on], k = from ? (t - from.cut.from) / move.cut : 1;
+    const on = line.cut && t >= line.cut.from ? i : last?.cut && !line.flood && line.stanza === last.cut.to.stanza ? i - 1 : -1, from = items[on], k = from ? (t - from.cut.from) / from.move.cut : 1;
     if (from === line) background(ctx, W, H, t, line.next); else background(ctx, W, H, t, line, after);
     if (k >= 1) return;
     const old = leaving(W, H, from, items[on - 1]?.next || items[on - 1]);
@@ -191,9 +212,9 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
 
   function drawLine(ctx, W, H, t, line, i) {
     backdrop(ctx, W, H, t, i);
-    if (t > line.end) return; // sung, but the next line isn't due yet
+    if (t > line.end || line.own?.silent) return; // sung, but the next line isn't due yet
 
-    const { pal, words, style, layout, seed } = line, size = `${W}x${H}`;
+    const { pal, words, style, layout, seed, move } = line, size = `${W}x${H}`;
     if (!line.places.has(size)) line.places.set(size, arrange(line, W, H));
     const places = line.places.get(size), beat = audio.pulse(t), leave = clamp((t - line.end + move.out) / move.out);
     const current = words.findLastIndex(w => w.start - LEAD <= t);
@@ -230,6 +251,13 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
       ctx.restore();
     });
 
+    if (layout === 'overprint' && current >= 0) { // the longest word, enormous and faint, with the line printed across it
+      const big = words.reduce((a, b) => b.show.length > a.show.length ? b : a).show, plain = 'billboard', h = Math.min(H * .66, W * .94 / measure(plain, big)), k = easeOut(clamp((t - line.start) / .5));
+      ctx.save(); ctx.globalAlpha *= k; ctx.translate(W / 2, H / 2); ctx.scale(1.06 - k * .06, 1.06 - k * .06);
+      const ghost = mix(pal.bg, pal.fg, .17);
+      drawWord(ctx, plain, big, -measure(plain, big) * h / 2, -h / 2, h, { ...pal, ink: pal.bg, a: ghost, b: ghost, c: ghost, face: ghost, fg: ghost, t, seed, beat: 0 });
+      ctx.restore();
+    }
     if (layout === 'echo' || layout === 'wall') {
       // copies slide out above and below, each fainter than the last
       const top = Math.min(...places.map(p => p.y - p.h / 2)), low = Math.max(...places.map(p => p.y + p.h / 2));
@@ -249,9 +277,12 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   }
 
   function drawBreak(ctx, W, H, t, item) {
-    const { pal, seed } = item, local = t - item.start, f = hear(t, pal, seed);
+    const { pal, seed, tone, move } = item, local = t - item.start, f = hear(t, pal, seed, move);
     ctx.fillStyle = pal.bg;
     ctx.fillRect(0, 0, W, H);
+    const own = item.video || item.plain || item.cells; // somebody picked this background, so leave it be
+    if (own) background(ctx, W, H, t, item);
+    else {
     ctx.save();
     // Every visual gets thrown about a bit by the drums, harder when the song is going harder
     const jolt = 1 + (f.kick * .15 + f.snare * .04) * (.6 + f.drive * .5) + .22 * Math.exp(-local * 9) * Math.min(1, move.hit);
@@ -262,6 +293,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     BREAKS[item.visual][0](ctx, W, H, f);
     ctx.restore();
     if (tone.gloom) gloom(ctx, W, H, f, (LIT[item.visual] || 1) * clamp(local / .5 + (item.opening ? 1 : 0)) * clamp((item.end - t) / .35 + .3));
+    }
 
     // The song's name over the intro, if there's time to read it
     if (item.opening && item.end > 2.2 && title) {
@@ -300,11 +332,23 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     else drawBreak(ctx, W, H, t, item);
   }
 
-  return {
+  const starts = [];
+  items.forEach(i => { starts[i.section ?? 0] ??= i.start; });
+  /** Which second of the footage belongs to this moment of the song. */
+  function clipAt(item, t) {
+    const { from, speed } = item.video;
+    return from === null ? t : from + Math.max(0, t - starts[item.section]) * speed;
+  }
+
+  const film = {
     items, indexAt, recipe,
+    footage: null, // { picture(seconds) }, set by whoever has the video
+    /** The bit of footage this moment needs: { time, speed }, or null. */
+    clip(t) { const item = items[indexAt(t)]; return item?.video ? { time: clipAt(item, t), speed: item.video.from === null ? 1 : item.video.speed } : null; },
+    usesFootage: items.some(i => i.video),
     draw(ctx, W, H, t) {
       ctx.save();
-      const i = indexAt(t), item = items[i];
+      const i = indexAt(t), item = items[i], tone = item?.tone || toneOf({}), { move } = tone;
       scene(ctx, W, H, t, i);
 
       // Slow songs come up out of the dark after every change of scene
@@ -313,10 +357,15 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
         const dim = 1 - easeOut(clamp((t - item.start + LEAD) / move.fade));
         if (dim > 0) { ctx.globalAlpha = dim; ctx.fillStyle = item.pal.bg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
       }
+      if (item?.own?.enter === 'fade') {
+        const dim = 1 - easeOut(clamp((t - starts[item.section] + LEAD) / 1.1));
+        if (dim > 0) { ctx.globalAlpha = dim; ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+      }
       // darker corners pull the eye in
       ctx.drawImage(corners(W, H, item?.pal.paper ? .12 : tone.dark), 0, 0);
-      if (tone.grain) grain(ctx, W, H, t, tone.grain * (tone.gloom && item?.kind === 'break' ? 1.6 : 1));
+      if (tone.grain && !smooth) grain(ctx, W, H, t, tone.grain * (tone.gloom && item?.kind === 'break' ? 1.6 : 1));
       ctx.restore();
     },
   };
+  return film;
 }

@@ -133,25 +133,39 @@ def find_deno():
     return shutil.which("deno") or next(map(str, packages.glob("DenoLand.Deno_*/deno.exe")), None)
 
 
-def get_song(url):
-    if not re.match(r"https?://", url):
-        raise Oops("That doesn't look like a link.")
+def ytdlp(options):
     try:
         import yt_dlp
     except ImportError:
         # Easy to hit when there are a few Pythons around, so say which one this is
         raise Oops(f'This Python has no yt-dlp. Run: "{sys.executable}" -m pip install -U "yt-dlp[default]"')
-
-    options = {
-        "format": "bestaudio[ext=m4a]/bestaudio/best",
-        "outtmpl": str(SONGS / "%(id)s" / "audio.%(ext)s"),
-        "noplaylist": True,
-        "quiet": True,
-        "fixup": "never",  # that needs ffmpeg, and browsers read the file fine without it
-    }
+    options = {"noplaylist": True, "quiet": True, "fixup": "never", **options}  # fixing up needs ffmpeg, and browsers read the files fine without it
     if deno := find_deno():
         options["js_runtimes"] = {"deno": {"path": deno}}
-    with yt_dlp.YoutubeDL(options) as ydl:
+    return yt_dlp.YoutubeDL(options)
+
+
+def get_footage(song_id):
+    """The picture that goes with a song we already have. 720p is plenty behind words."""
+    if not re.fullmatch(r"[\w-]{11}", song_id):
+        raise Oops("Only songs from YouTube have a video to fetch. Open a clip from your computer instead.")
+    target = SONGS / song_id / "video.mp4"
+    if not target.exists():
+        part = SONGS / song_id / "video.part.mp4"
+        with ytdlp({"format": "bv[ext=mp4][vcodec^=avc1][height<=720][protocol=https]/b[ext=mp4][height<=720]", "outtmpl": str(part), "overwrites": True}) as ydl:
+            try:
+                ydl.download([f"https://www.youtube.com/watch?v={song_id}"])
+            except Exception as err:
+                raise Oops("Couldn't get the video: " + re.sub(r"\x1b\[[\d;]*m", "", str(err)).removeprefix("ERROR: "))
+        part.replace(target)
+    return {"video": "/" + urllib.parse.quote(target.relative_to(ROOT).as_posix())}
+
+
+def get_song(url):
+    if not re.match(r"https?://", url):
+        raise Oops("That doesn't look like a link.")
+    with ytdlp({"format": "bestaudio[ext=m4a]/bestaudio/best", "outtmpl": str(SONGS / "%(id)s" / "audio.%(ext)s")}) as ydl:
+        import yt_dlp
         try:
             info = ydl.extract_info(url, download=True)
         except yt_dlp.utils.DownloadError as err:
@@ -228,6 +242,8 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             if path.path == "/api/song":
                 self.reply(200, get_song(json.loads(self.rfile.read(size))["url"].strip()))
+            elif path.path == "/api/footage":
+                self.reply(200, get_footage(str(json.loads(self.rfile.read(size))["id"])))
             elif path.path == "/api/lyrics":
                 ask = json.loads(self.rfile.read(size))
                 lyrics, source = find_lyrics(ask["title"], ask["artist"], ask.get("duration", 0))
