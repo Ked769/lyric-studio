@@ -41,7 +41,28 @@ export function guessSections(lines, duration) {
   if (duration - free > GAP) add(free, lines.length ? 'Outro' : 'Whole song');
   if (!out.length) add(0, 'Whole song');
   out[0].start = 0;
-  return out;
+  return merged(out, duration);
+}
+
+/** Nobody wants to edit forty slivers. Short parts join a neighbour, until there's a number you can work with. */
+function merged(parts, duration) {
+  const kind = s => s.name.replace(/\s*\d+$/, ''), long = i => (parts[i + 1]?.start ?? duration) - parts[i].start;
+  for (;;) {
+    let i = 0;
+    parts.forEach((_, k) => { if (long(k) < long(i)) i = k; });
+    if (parts.length < 2 || (long(i) >= 6 && parts.length <= 16)) break;
+    // the one next door that's the same kind of part, or else the shorter one
+    const left = i > 0, right = i < parts.length - 1, same = k => parts[k] && kind(parts[k]) === kind(parts[i]);
+    const into = !left ? i + 1 : !right ? i - 1 : same(i - 1) ? i - 1 : same(i + 1) ? i + 1 : long(i - 1) <= long(i + 1) ? i - 1 : i + 1;
+    if (into > i) parts[into].start = parts[i].start;
+    const sung = k => /^(Verse|Chorus)/.test(parts[k].name);
+    if (sung(i) && !sung(into)) parts[into].name = parts[i].name; // there's singing in it, so it isn't an instrumental any more
+    parts.splice(i, 1);
+  }
+  for (let k = 1; k < parts.length; k++) if (kind(parts[k]) === kind(parts[k - 1]) && kind(parts[k]) !== 'Verse') parts.splice(k--, 1);
+  const count = {};
+  for (const s of parts) if (/^(Verse|Chorus) /.test(s.name)) { count[kind(s)] = (count[kind(s)] || 0) + 1; s.name = `${kind(s)} ${count[kind(s)]}`; }
+  return parts;
 }
 
 export const sectionIndex = (sections, t) => Math.max(0, sections.findLastIndex(s => s.start <= t + .1));

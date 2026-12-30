@@ -11,8 +11,9 @@ import { LAYOUTS } from './profile.js';
 import { SCENES } from './scenes.js';
 import { TONES } from './tone.js';
 
+const FILM = new Set(TONES.cinema.likes);
 const list = o => Object.keys(o).sort();
-export const NAMES = { moods: ['auto', ...Object.keys(TONES)], letterings: list(STYLES), layouts: [...LAYOUTS].sort(), backgrounds: list(SCENES), transitions: list(CUTS), visuals: list(BREAKS), filters: Object.keys(FILTERS) };
+export const NAMES = { moods: ['auto', ...Object.keys(TONES)], letterings: Object.fromEntries(list(STYLES).map(n => [n, STYLES[n].moods.join(' ') + (STYLES[n].family === 'shadow' ? ', long shadow' : FILM.has(n) ? ', film title' : '')])), layouts: [...LAYOUTS].sort(), backgrounds: list(SCENES), transitions: list(CUTS), visuals: Object.fromEntries(list(BREAKS).map(n => [n, `energy ${BREAKS[n][1]}`])), filters: Object.keys(FILTERS) };
 
 const STAMPS = /^\s*(?:\[\d+:\d+(?:\.\d+)?\]\s*)+/, TAG = /\{(\w+)\}/g;
 const words = raw => raw.replace(STAMPS, '').replace(TAG, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -26,7 +27,7 @@ function sung(lyrics) {
 }
 
 /** Everything Claude gets to know about the video. No sound, only this. */
-export function describe({ lyrics, film, sections, settings, title, artist, length }) {
+export function describe({ lyrics, film, sections, settings, title, artist, length, loud = () => 0 }) {
   const shown = new Map();
   for (const i of film.items) if (i.kind === 'line') { const key = loose(i.words.map(w => w.text).join('')); shown.set(key, [...(shown.get(key) || []), i]); }
   const seen = new Map();
@@ -36,7 +37,7 @@ export function describe({ lyrics, film, sections, settings, title, artist, leng
     return { line: n + 1, text, tags, ...now && { from: round(now.start), to: round(now.end), lettering: now.style, layout: now.layout, background: now.visual || now.scene, ...now.cut && { transition: now.cut.name } } };
   });
   const parts = film.items.filter(i => i.kind === 'break').map((i, n) => ({ part: n + 1, from: round(i.start), to: round(i.end), visual: i.visual }));
-  const chapters = sections.map((s, i) => ({ section: i + 1, name: s.name, from: round(s.start), to: round(sections[i + 1]?.start ?? length), changed: s.look }));
+  const chapters = sections.map((s, i) => ({ section: i + 1, name: s.name, from: round(s.start), to: round(sections[i + 1]?.start ?? length), energy: round(loud(s.start, sections[i + 1]?.start ?? length)), changed: s.look }));
   return { title, artist, length_in_seconds: round(length), settings, sections: chapters, lines, instrumental_parts: parts };
 }
 

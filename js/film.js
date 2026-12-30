@@ -171,7 +171,9 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '', 
     if (line.visual) { // a breakdown visual, turned right down so the words stay in front
       ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
       ctx.save(); BREAKS[line.visual][0](ctx, W, H, hear(t, pal, songSeed + line.stanza, move)); ctx.restore();
-      ctx.fillStyle = pal.bg; ctx.globalAlpha = pal.paper ? .8 : tone.veil; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+      // a picked one stays for a whole section and could be anything, so it goes down further
+      ctx.fillStyle = pal.bg; ctx.globalAlpha = pal.paper ? .8 : line.picked ? Math.max(.68, tone.veil) : tone.veil;
+      ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
       return;
     }
     const wipe = before?.grid && before.kind !== 'break' && !before.visual && !before.video && !before.plain && !before.flood && !line.flood && before.pal.bg === pal.bg;
@@ -229,7 +231,8 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '', 
     ctx.translate(-W / 2, -H / 2);
     ctx.globalAlpha = 1 - leave ** 2;
 
-    const drawAll = (dy = 0) => words.forEach((w, i) => {
+    // copies of a line leave their long shadows at home, or they pile up into one big block
+    const drawAll = (dy = 0, quiet = dy ? { a: pal.ink, b: pal.ink, c: pal.ink } : null) => words.forEach((w, i) => {
       if (i > current || (layout === 'big' && i !== current)) return;
       const p = places[i], age = t - w.start + LEAD, now = i === current, act = ACTS[w.act];
       const m = { age, t, beat, wide: p.wide / p.h, seed: seed + i * 7, look: pal };
@@ -244,7 +247,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '', 
       // The word being sung lights up, then settles. On colour cards it's all dark ink.
       const face = now && !line.flood ? mix(pal.fg, pal.a, clamp(1.5 - age * 1.6) * move.light * (STYLES[w.style || style].family === 'shadow' ? .2 : 1)) : pal.fg; // or it melts into its own shadow
       drawWord(ctx, w.style || style, w.show, -p.wide / 2, -p.h * p.stretch / 2, p.h, {
-        ...pal, face, age, t, seed: (seed & 0xffff) + i * 101, beat: beat * move.beat, stretch: p.stretch,
+        ...pal, ...STYLES[w.style || style].family === 'shadow' && quiet, face, age, t, seed: (seed & 0xffff) + i * 101, beat: beat * move.beat, stretch: p.stretch,
         act: act?.letter && ((c, k, n) => act.letter(c, m, k, n)),
       });
       if (act?.extra && !dy) { ctx.scale(p.h, p.h); act.extra(ctx, m); }

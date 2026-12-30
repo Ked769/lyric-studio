@@ -21,7 +21,9 @@ the same job with a file you already have.
 
 ## Timing
 
-Lyrics come from LRCLIB, or from hand-made YouTube captions. Then every word gets placed on
+Lyrics come from LRCLIB, or from hand-made YouTube captions. Different spellings of the title are
+fine, and if there are more versions (Hindi in Hindi or in English letters, say) you can pick one next to "lyrics". The studio's own
+letterings only cover A to Z, other alphabets use the computer's font. Then every word gets placed on
 the voice by two small AI models that run on this computer (nothing is uploaded): one takes
 the band away, the other hears which speech sound is where. It takes a few minutes the first
 time you open a song, and the result is kept in `songs/heard/`. You can use the page meanwhile.
@@ -78,6 +80,10 @@ lines that come back later are probably the chorus. Click one and everything und
 - background: let the song decide, a plain colour, moving cells, any visual, or the original video
 - mood, layout, letterings, colours, word size, movement and transitions, or no words at all
 - "use for every chorus" copies the look to all of them, "repeat this section" plays it in a loop
+
+"Plan with Claude" reads the lyrics once, in any language, and sets up every section: a mood, a colour
+story, backgrounds and letterings that follow what the song is about. It needs the same account as the chat below.
+Without it, the studio uses a list of English words to guess, so it misses metaphors and other languages.
 
 Every change can be undone with Ctrl+Z, redone with Ctrl+Shift+Z.
 

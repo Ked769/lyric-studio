@@ -193,7 +193,7 @@ export function buildTimeline({ lines, tagged }, audio, song, { only = null, cut
   /** What a section says about the background, on top of what the song had in mind. */
   const placed = place => {
     const { kind, name } = look.back || {};
-    return kind === 'cells' && SCENES[name] ? { scene: name, cells: true } : kind === 'visual' && BREAKS[name] ? { scene: 'idle', visual: name } : kind === 'plain' ? { scene: 'idle', plain: true } : kind === 'video' ? { scene: 'idle', video: { ...VIDEO, ...look.video } } : place;
+    return kind === 'cells' && SCENES[name] ? { scene: name, cells: true } : kind === 'visual' && BREAKS[name] ? { scene: 'idle', visual: name, picked: true } : kind === 'plain' ? { scene: 'idle', plain: true } : kind === 'video' ? { scene: 'idle', video: { ...VIDEO, ...look.video } } : place;
   };
   const belongs = () => ({ section, mood: profile.tone, own: { size: look.size ?? 1, motion: look.motion ?? 1, colours: look.colours || null, silent: look.words === false, enter: look.enter } });
 

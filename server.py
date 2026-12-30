@@ -7,14 +7,19 @@ It does the things a browser can't do on its own: grab the audio with yt-dlp,
 look the lyrics up, talk to Claude, and save finished videos into renders/.
 Everything you can actually see is drawn in js/.
 """
+import difflib
 import json
 import os
 import re
 import shutil
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -45,26 +50,129 @@ def lrclib(path, **params):
         return None  # not found, or offline. either way: no lyrics from here
 
 
-def find_lyrics(title, artist, duration):
-    """Returns (text, where it came from). Timed lyrics always beat untimed ones."""
+def loose(text):
+    """Saadda Haq and Sadda Haq are the same song. Compare without doubled letters, accents and signs."""
+    plain = unicodedata.normalize("NFD", re.sub(r"[(\[].*?[)\]]", "", text or "").lower())
+    return re.sub(r"(.)\1+", r"\1", "".join(c for c in plain if c.isalnum()))
+
+
+def alike(a, b):
+    return difflib.SequenceMatcher(None, loose(a), loose(b)).ratio()
+
+
+def same_song(hit, title, people, duration):
+    """The title isn't enough, plenty of songs share one. Somebody we know has to be on it, or it has to be as long."""
+    around = loose(hit.get("artistName")) + loose(hit.get("albumName"))
+    close = duration and abs((hit.get("duration") or 0) - duration) < max(12, duration * .04)
+    return alike(hit.get("trackName"), title) > .85 and (close or any(len(loose(p)) > 2 and loose(p) in around for p in people))
+
+
+def search_wide(title, people, duration):
+    """The careful search found nothing. Look for single words of the title together with each of the
+    names around it, and keep whatever turns out to be the same title in another spelling."""
+    words = sorted({w for w in re.findall(r"\w+", title) if len(w) > 2}, key=len, reverse=True)[:3]
+    asks = [title] + [f"{w} {p}" for p in people[-4:] for w in words]  # the last names tend to be the musicians
+    with ThreadPoolExecutor(6) as pool:
+        found = [hit for hits in pool.map(lambda q: lrclib("search", q=q), asks[:13]) for hit in hits or []]
+    return list({hit["id"]: hit for hit in found if same_song(hit, title, people, duration)}.values())
+
+
+def skeleton(word):
+    """What's left of a word when you only keep the consonants, roughly by sound. The same in any alphabet."""
+    text = (align.spell(word) or "").replace("ph", "f").replace("sh", "s").replace("ch", "c").translate(str.maketrans("wqkzxy", "vkkjs "))
+    return re.sub(r"(.)\1+", r"\1", re.sub(r"[aeiouh' ]", "", text))
+
+
+def borrow_times(plain, timed):
+    """
+    The same song written in two alphabets, but only one of them says when. Walk through both word
+    by word, match the ones that sound alike, and give every line the time of its first word.
+    """
+    then = []  # [(sound, seconds)], words spread evenly over their line
+    rows = [(int(m[1]) * 60 + float(m[2]), m[3].split()) for m in re.finditer(r"^\[(\d+):([\d.]+)\](.*)$", timed, re.M)]
+    for n, (at, words) in enumerate(rows):
+        until = min(rows[n + 1][0] if n + 1 < len(rows) else at + 4, at + 6)
+        then += [(skeleton(w), at + (until - at) * k / len(words)) for k, w in enumerate(words) if skeleton(w)]
+    lines = [l.strip() for l in plain.splitlines()]
+    ours = [(skeleton(w), n) for n, l in enumerate(lines) for w in l.split() if skeleton(w)]
+    if not then or not ours or len(ours) * len(then) > 4e6:
+        return None
+
+    alike_ = lru_cache(None)(lambda a, b: difflib.SequenceMatcher(None, a, b).ratio())
+    score = [[0.] * (len(then) + 1) for _ in range(len(ours) + 1)]
+    for i, (a, _) in enumerate(ours, 1):
+        row, above = score[i], score[i - 1]
+        for j, (b, _) in enumerate(then, 1):
+            row[j] = max(above[j], row[j - 1], above[j - 1] + alike_(a, b) - .45)
+    found, i, j = {}, len(ours), len(then)
+    while i and j:
+        if score[i][j] == score[i - 1][j]:
+            i -= 1
+        elif score[i][j] == score[i][j - 1]:
+            j -= 1
+        else:
+            i, j = i - 1, j - 1
+            found[i] = then[j][1]
+    if len(found) < len(ours) * .6:
+        return None  # not the same words after all
+
+    # a line begins at its first word that was matched, minus a bit for the words before it
+    starts, words = {}, Counter()
+    for k, (_, n) in enumerate(ours):
+        if k in found and n not in starts:
+            starts[n] = found[k] - words[n] * .35
+        words[n] += 1
+    out, last = [], 0.
+    for n, line in enumerate(lines):
+        if not line:
+            continue
+        ahead = next((starts[m] for m in range(n + 1, len(lines)) if m in starts), None)
+        at = starts.get(n, last + 1.5 if ahead is None else (last + ahead) / 2)
+        last = max(at, last + .1)
+        out.append(stamp(last) + " " + line)
+    # and the singing stops where it stopped in the other one
+    return "\n".join(out + [stamp(at) for at, words in rows[-1:] if not words and at > last])
+
+
+def find_lyrics(title, artist, duration, people=()):
+    """Returns the versions of the lyrics we could find, best one first: [{lyrics, source, title, artist}]."""
     exact = lrclib("get", track_name=title, artist_name=artist, duration=round(duration or 0)) if artist else None
-    hits = [exact] if exact else []
+    hits, everyone = [exact] if exact else [], [p for p in (*people, artist) if p]
     if not (exact and exact.get("syncedLyrics")):
-        hits += lrclib("search", track_name=title, artist_name=artist) or lrclib("search", q=f"{artist} {title}") or []
+        hits += (lrclib("search", track_name=title, artist_name=artist) if artist else None) or [
+            h for h in lrclib("search", q=f"{artist} {title}".strip()) or [] if same_song(h, title, everyone, duration)]
+    if not any(h.get("syncedLyrics") or h.get("plainLyrics") for h in hits):
+        hits = search_wide(title, everyone, duration)
 
     # Music videos often have a longer intro than the album version. The closest
     # length is the best guess, and the shift buttons in the studio fix the rest.
     def distance(hit):
         return abs((hit.get("duration") or 0) - duration) if duration else 0
 
-    hits.sort(key=distance)
-    for hit in hits:
-        if hit.get("syncedLyrics") and distance(hit) < 30:
-            return hit["syncedLyrics"], "LRCLIB, timed"
-    for hit in hits:
-        if hit.get("plainLyrics"):
-            return hit["plainLyrics"], "LRCLIB, not timed"
-    return "", ""
+    out, seen = [], set()
+    for hit in sorted(hits, key=lambda h: (not (h.get("syncedLyrics") and distance(h) < 30), distance(h))):
+        timed = hit.get("syncedLyrics") and distance(hit) < 30
+        # Timed for another cut of the song? Then the times are wrong, but the words are still good
+        text = hit["syncedLyrics"] if timed else hit.get("plainLyrics") or ""
+        words = re.sub(r"[\W\d_]+", "", text)[:160].lower()
+        if not words or words in seen:
+            continue
+        seen.add(words)
+        out.append({"lyrics": text, "source": "LRCLIB, timed" if timed else "LRCLIB, not timed", "title": hit.get("trackName"), "artist": hit.get("artistName"), "script": script_of(text)})
+    timed = next((v["lyrics"] for v in out if v["source"] == "LRCLIB, timed"), None)
+    untimed = [v for v in out if v["source"] != "LRCLIB, timed"]
+    for v in untimed[:3] if timed else []:
+        if (text := borrow_times(v["lyrics"], timed)):
+            v.update(lyrics=text, source="LRCLIB, timed by another version")
+    # our letterings only know A to Z, so that version goes first when there's a choice
+    return sorted(out, key=lambda v: ("not timed" in v["source"], v["script"] != "English letters"))[:6]
+
+
+def script_of(text):
+    """Hindi written in Hindi and Hindi written in English letters are both around, so say which one this is."""
+    kinds = Counter(unicodedata.name(c, "?").split()[0].title() for c in text if c.isalpha())
+    top = kinds.most_common(1)[0][0] if kinds else ""
+    return {"Latin": "English letters", "Cjk": "Chinese characters", "Hiragana": "Japanese", "Katakana": "Japanese"}.get(top, f"{top} script" if top else "")
 
 
 def captions_to_lrc(data):
@@ -112,18 +220,38 @@ def stamp(seconds):
 
 # ---- songs ----------------------------------------------------------------
 
+LABEL = r"\b(series|records?|music|entertainment|films?|movies|studios?|official|label|hits|songs?|vevo|tv|channel)\b"
+
+
 def guess_names(info):
-    """Work out title and artist. YouTube only tells us properly for some music."""
-    title, artist = info.get("track"), info.get("artist")
+    """
+    Work out title and artist, and who else is mentioned. YouTube only tells us properly for some music.
+      "Artist - Song (Official Video) [4K]"                     what most uploads look like
+      "FILM: Song (Full Video) Song | Actor | Composer | ..."   what Indian labels do
+    """
+    title, artist, uploader = info.get("track"), info.get("artist"), info.get("uploader") or ""
+    raw = re.sub(r"[(\[][^)\]]*(official|video|audio|lyric|visuali|remaster|4k|hd|h\.?q)[^)\]]*[)\]]", "", info.get("title", ""), flags=re.I)
+    first, *others = [p.strip() for p in re.split(r"\s*[|｜]\s*", raw) if p.strip()] or [""]
     if not title:
-        # "Artist - Song (Official Video) [4K]" is what most uploads look like
-        raw = re.sub(r"[(\[][^)\]]*(official|video|audio|lyric|visuali|remaster|4k|hd|h\.?q)[^)\]]*[)\]]", "",
-                     info.get("title", ""), flags=re.I).strip()
-        left, dash, right = raw.partition(" - ")
-        title, artist = (right, left) if dash else (raw, artist or info.get("uploader", ""))
+        left, dash, right = first.partition(" - ")
+        film, colon, song = first.partition(":")
+        if dash and others and re.search(LABEL, uploader, re.I):
+            title = left  # "Song - Film | Actor | Singer"
+            others.insert(0, right)
+        elif dash:
+            title, artist = right, left
+        elif colon and others and song.strip():
+            title = song
+            others.append(film)
+        else:
+            title = first
+        title = re.sub(r"\s*\b(full |lyrical |official )*(video |audio )*(song|video|lyrics?|lyrical)\s*:?\s*$", "", title, flags=re.I) or title
+        if not artist and re.search(LABEL, uploader, re.I) and others:
+            artist = ""  # that's the label, not the singer. find_lyrics() may know better
+        artist = artist if artist is not None else uploader
     artist = re.sub(r"( - Topic|VEVO)$", "", (artist or "").split(",")[0])
     title = re.sub(r"\s*([(\[](feat|ft)\b|\b(feat|ft)\.).*$", "", title, flags=re.I) or title  # nobody wants that on the title card
-    return title.strip(" \"'"), artist.strip()
+    return title.strip(" \"'"), artist.strip(), others
 
 
 def find_deno():
@@ -175,9 +303,11 @@ def get_song(url):
             raise Oops(message)
 
         audio = next(Path(d["filepath"]) for d in info["requested_downloads"])
-        title, artist = guess_names(info)
+        title, artist, others = guess_names(info)
         duration = info.get("duration") or 0
-        lyrics, source = find_lyrics(title, artist, duration)
+        versions = find_lyrics(title, artist, duration, others)
+        lyrics, source = (versions[0]["lyrics"], versions[0]["source"]) if versions else ("", "")
+        artist = artist or (versions[0]["artist"] if versions else next(iter(others), ""))
 
         # Captions someone typed by hand are the next best thing. The automatic
         # ones are hopeless on singing, so those are skipped on purpose.
@@ -198,7 +328,7 @@ def get_song(url):
     return {
         "id": info["id"], "heard": heard, "title": title, "artist": artist, "duration": duration,
         "audio": "/" + urllib.parse.quote(audio.relative_to(ROOT).as_posix()),
-        "lyrics": lyrics, "source": source,
+        "lyrics": lyrics, "source": source, "versions": versions,
     }
 
 
@@ -246,8 +376,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.reply(200, get_footage(str(json.loads(self.rfile.read(size))["id"])))
             elif path.path == "/api/lyrics":
                 ask = json.loads(self.rfile.read(size))
-                lyrics, source = find_lyrics(ask["title"], ask["artist"], ask.get("duration", 0))
-                self.reply(200, {"lyrics": lyrics, "source": source})
+                versions = find_lyrics(ask["title"], ask["artist"], ask.get("duration", 0))
+                self.reply(200, {**(versions[0] if versions else {"lyrics": "", "source": ""}), "versions": versions})
             elif path.path == "/api/align":
                 # one line of JSON with the lyrics, then the sound itself
                 ask = json.loads(self.rfile.readline())
@@ -267,7 +397,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if size > 500_000:
                     raise Oops("That's too much to send in one go.")
                 said = json.loads(self.rfile.read(size))
-                self.reply(200, chat.ask(said["talk"], said["state"], said["names"]))
+                self.reply(200, chat.ask(said["talk"], said["state"], said["names"], bool(said.get("plan"))))
             elif path.path == "/api/render":
                 name = urllib.parse.parse_qs(path.query).get("name", ["video"])[0]
                 self.reply(200, {"file": self.save_render(name, size)})

@@ -46,7 +46,7 @@ function say(message, bad = false) { $('status').textContent = message; $('statu
 
 // ---- loading a song ----
 
-async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [], clip = null }) {
+async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [], clip = null, versions = [] }) {
   stop();
   at = 0;
   song = null;
@@ -63,10 +63,11 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [],
   $('artist').value = saved?.artist ?? artist;
   $('lyrics').value = saved?.lyrics || lyrics;
   $('source').textContent = saved?.lyrics && saved.lyrics !== lyrics ? 'your saved version' : source || '';
+  showVersions(versions);
   settle(saved);
   await listenToRange();
   newTalk();
-  for (const b of ['play', 'tap', 'render', 'shuffle', 'golive', 'say', 'send']) $(b).disabled = false;
+  for (const b of ['play', 'tap', 'render', 'shuffle', 'golive', 'say', 'send', 'plan']) $(b).disabled = false;
   rebuild();
   known = settings();
   if (!$('lyrics').value.trim()) say('no lyrics found. Paste some in, then use tap timing');
@@ -139,9 +140,26 @@ $('find').onclick = () => busy(async () => {
   if (!found.lyrics) return say('nothing found for that title and artist', true);
   $('lyrics').value = found.lyrics;
   $('source').textContent = found.source;
+  showVersions(found.versions);
   changed();
+  alignVoice();
   say(isTimed(found.lyrics) ? 'got timed lyrics' : 'got lyrics, but they need tap timing');
 });
+
+/** Often there's more than one, like Hindi in Hindi and in English letters. */
+function showVersions(versions) {
+  $('version').hidden = versions.length < 2;
+  $('version').replaceChildren(...versions.map((v, i) => new Option(`${v.script || 'version'}${versions.filter(o => o.script === v.script).length > 1 ? ` ${versions.slice(0, i + 1).filter(o => o.script === v.script).length}` : ''}${/not timed/.test(v.source) ? ', no timing' : ''}`, i)));
+  const now = versions.findIndex(v => v.lyrics === $('lyrics').value);
+  if (now < 0) $('version').prepend(new Option('yours', '', true, true)); else $('version').value = now;
+  $('version').onchange = () => {
+    const v = versions[$('version').value];
+    if (!v) return;
+    $('lyrics').value = v.lyrics; $('source').textContent = v.source;
+    sections = null; // the lines are somewhere else now, so the parts are too
+    changed(); alignVoice();
+  };
+}
 
 // ---- building the film ----
 
@@ -390,20 +408,29 @@ async function undo(step) {
   for (const s of undos.splice(undos.indexOf(step))) { s.button.disabled = true; s.button.textContent = 'undone'; }
   news += '[The person undid your last change, and anything after it.]\n';
 }
-$('ask').onsubmit = async e => {
-  e.preventDefault();
-  const text = $('say').value.trim(), mine = song;
-  if (!text || !mine || $('send').disabled) return;
-  const before = settings(), now = JSON.parse(before);
-  $('say').value = ''; $('send').disabled = true;
+$('ask').onsubmit = e => { e.preventDefault(); const text = $('say').value.trim(); if (text && song && !$('send').disabled) { $('say').value = ''; talkToClaude(text); } };
+$('plan').onclick = () => { if (song && !$('send').disabled) talkToClaude('Plan the look of this song.', true); };
+
+/** plan: Claude reads the whole song and sets up every section, instead of doing one thing. */
+async function talkToClaude(text, plan = false) {
+  const mine = song;
+  $('send').disabled = $('plan').disabled = true;
   bubble('me', text);
-  const wait = bubble('claude waiting', 'thinking…');
+  const wait = bubble('claude waiting', plan ? 'reading the lyrics…' : 'thinking…');
+  if (plan && aligningNow && !isTimed($('lyrics').value)) { // without times there are no real sections to plan yet
+    wait.textContent = 'waiting until every word has its place in the song, then I\'ll read it…';
+    while (aligningNow && song === mine) await new Promise(r => setTimeout(r, 500));
+    if (song !== mine) return;
+    wait.textContent = 'reading the lyrics…';
+  }
+  const before = settings(), now = JSON.parse(before);
+  if (plan) say('Claude is reading the lyrics. This takes up to a minute');
   const request = [...talk, { role: 'user', text: news + text }];
   try {
-    const state = describe({ lyrics: now.lyrics, film, sections: parts, title: now.title, artist: now.artist, length: mine.buffer.duration, settings: {
+    const state = describe({ lyrics: now.lyrics, film, sections: parts, title: now.title, artist: now.artist, length: mine.buffer.duration, loud: (a, b) => { let sum = 0; for (let k = 0; k < 20; k++) sum += mine.audio.level(a + (b - a) * (k + .5) / 20) / 20; return sum; }, settings: {
       footage: footage ? 'loaded' : /^[\w-]{11}$/.test(mine.id) ? 'can be fetched' : 'none, the person has to open a clip', mood: now.tone, mood_now: film.recipe.profile.tone, letterings: now.only.length ? now.only : 'chosen by the song', letterings_now: film.recipe.profile.cast, transitions: now.cuts, size: tweak.size, motion: tweak.motion, colours: tweak.paint, follow: [now.low, now.high],
     } });
-    const { reply, changes } = await ask('/api/chat', { talk: request, state, names: NAMES });
+    const { reply, changes } = await ask('/api/chat', { talk: request, state, names: NAMES, plan });
     if (song !== mine) return; // somebody opened another song in the meantime
     if (changes.length && rendering) throw new Error('A render is running, so nothing was changed. Ask again when it\'s done.');
     if (changes.length && settings() !== before) throw new Error('You changed something while Claude was thinking, so nothing was touched. Ask again.');
@@ -419,6 +446,7 @@ $('ask').onsubmit = async e => {
     news = refused.length ? `[The studio turned down ${refused.length} of your changes: ${refused.slice(0, 5).join('; ')}.]\n` : '';
     wait.className = 'claude'; wait.textContent = reply || 'Done.';
     if (refused.length) bubble('claude bad', `${done ? 'Part of that' : 'That'} didn't work: ${refused.slice(0, 3).join('; ')}.`);
+    if (plan && done) say('planned. Play it, and undo it if you liked the old look better');
     if (done) {
       const button = document.createElement('button'), step = { before, after: settings(), button };
       button.type = 'button'; button.textContent = 'undo'; button.onclick = () => undo(step);
@@ -426,12 +454,12 @@ $('ask').onsubmit = async e => {
     }
   } catch (err) {
     console.error(err);
-    if (song === mine) { wait.className = 'claude bad'; wait.textContent = err.message || String(err); $('say').value ||= text; }
+    if (song === mine) { wait.className = 'claude bad'; wait.textContent = err.message || String(err); if (plan) say('no plan this time, so the studio\'s own look stays'); else $('say').value ||= text; }
   } finally {
-    $('send').disabled = !song;
+    $('send').disabled = $('plan').disabled = !song;
     $('talk').scrollTop = 1e6;
   }
-};
+}
 
 // ---- lettering samples ----
 

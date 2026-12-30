@@ -30,7 +30,7 @@ One web page that runs on a laptop:
 
 **Also built:** a section editor, the original video as a background, smaller files, and a chat box where Claude makes the changes you ask for.
 
-**Still to build:** easy setup, a way to fix single words, and Claude planning the first look of a song.
+**Still to build:** easy setup, and a way to fix single words.
 
 ## Out of scope
 
@@ -46,7 +46,7 @@ One web page that runs on a laptop:
 - **Local server:** Python, with yt-dlp for links and LRCLIB for lyrics.
 - **Timing:** two small AI models on the laptop. One isolates the singer, the other finds each word. Audio is not uploaded.
 - **Claude today:** a chat box in the studio. You ask for a change and Claude answers with a list of the studio's own controls to move. The page checks each one, and every answer can be undone. Claude writes no code.
-- **Claude in the MVP:** reads the lyrics once and returns a short plan with the mood, key words and a visual idea for each section. Today a fixed English word list does this, so it misses metaphors and other languages. If Claude is unavailable, the word list takes over.
+- **Claude as art director:** one button. It reads the lyrics once and sets the mood, colours, backgrounds and letterings of every section. Without it, or when Claude is unavailable, a fixed English word list does this, which misses metaphors and other languages.
 - **Data:** lyrics, audio and results stay on the laptop. Only the title, artist, lyrics, settings and chat messages go to Claude.
 
 ## Milestones (week by week)

@@ -59,7 +59,7 @@
       </div>
       <div class="grow">
         <div class="row">
-          <label for="lyrics">lyrics</label><span id="source"></span><span class="spacer"></span>
+          <label for="lyrics">lyrics</label><span id="source"></span><select id="version" hidden aria-label="Version of the lyrics" title="Other versions of these lyrics"></select><span class="spacer"></span>
           <label class="check"><input id="snap" type="checkbox" checked> snap to voice</label>
         </div>
         <textarea id="lyrics" spellcheck="false" placeholder="[00:12.40] timed lyrics go here&#10;[00:15.00] {thorn} or pick a style for a line&#10;&#10;plain lyrics work too, then use tap timing"></textarea>
@@ -95,6 +95,7 @@
     </div>
 
     <div class="panel" data-panel="sections" role="tabpanel" hidden>
+      <div class="row"><button id="plan" disabled title="Sends the title, lyrics and settings to Claude. Never the sound or the video.">plan with Claude</button><span class="muted">sets up every section from the lyrics</span></div>
       <div class="row">
         <input id="s-name" aria-label="Section name" maxlength="40">
         <span id="s-when" class="muted"></span>

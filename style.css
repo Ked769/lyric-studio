@@ -71,6 +71,7 @@ legend { padding: 0; margin-bottom: 6px; float: left; width: 100%; }
 .check input { accent-color: var(--hot); }
 #hz { color: var(--muted); }
 #hz input { width: 68px; }
+#version { padding: 3px 6px; max-width: 170px; }
 #nudge { min-width: 52px; text-align: center; color: var(--muted); }
 
 #cabinet { width: min(1100px, 94vw); height: 86vh; padding: 16px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }

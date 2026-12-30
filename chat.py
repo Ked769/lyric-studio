@@ -57,6 +57,23 @@ Rules
 - Reply in the person's language, in one to three short sentences, as plain text with no lists or markdown. Use everyday words for the changes, not the names of these controls."""
 
 
+PLAN = """The person pressed "plan with Claude". Read the whole song and set up the look of the video, section by section, as if you were directing it. This is the one time you should make many changes at once.
+
+First decide, for yourself: what is this song really about, underneath the words? Metaphor, irony and other languages count. How does it move from beginning to end? What is the one visual idea that belongs to this song and no other?
+
+Then turn that into changes:
+- One mood for the whole song. Give a section another mood only where the song itself turns.
+- A colour story: section_colours for most sections, two or three families of colour that follow what is being said, with a deep dark background, an accent that stands out clearly, and a second colour that goes with it. No muddy greens or browns. Choruses should be recognisable, so they share their look, and the last one may go further.
+- A background for each section that says something about its words or its energy: a visual or moving cells by name, or plain where the words should stand alone. Follow the energy numbers: busy visuals for loud parts, slow ones for quiet parts. Don't use the same one everywhere.
+- Two to four letterings for the sections that need a voice of their own, chosen by the descriptions you get. They have to be easy to read. The ones that say "long shadow" or "film title" are the most legible.
+- line_tags for only a handful of lines in the whole song, the ones that matter most. Avoid the layout "big". Use a transition tag only on a word that truly calls for it.
+- Quiet sections move less, loud ones more.
+- Use the original video only if footage says it is loaded, and at most for a few sections.
+- Don't touch the lyrics, their timing, or section names.
+
+Keep restraint: contrast between sections is worth more than effects in all of them. In your reply, tell the person your idea for the song in two or three plain sentences, without listing the changes."""
+
+
 def _thing(do, /, **fields):
     fields = {"do": {"type": "string", "const": do}, **fields}
     return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
@@ -102,7 +119,7 @@ class ChatError(Exception):
     """Something to show in the chat."""
 
 
-def build(talk, state, names):
+def build(talk, state, names, plan=False):
     """The request, without sending it. names never changes while the studio runs, so it can be cached."""
     talk = [m for m in talk if m.get("role") in ("user", "assistant") and str(m.get("text", "")).strip()][-LONGEST:]
     while talk and talk[0]["role"] != "user":
@@ -113,7 +130,7 @@ def build(talk, state, names):
     # the newest message gets to see the video as it is now, older ones don't need it
     messages[-1]["content"] = [
         {"type": "text", "text": "The video right now, as JSON:\n" + json.dumps(state, ensure_ascii=False)},
-        {"type": "text", "text": "The request:\n" + talk[-1]["text"]},
+        {"type": "text", "text": "The request:\n" + (PLAN if plan else talk[-1]["text"])},
     ]
     return {
         "model": MODEL,
@@ -143,16 +160,16 @@ def fresh_key():
         return None
 
 
-def ask(talk, state, names):
+def ask(talk, state, names, plan=False):
     """Returns {"reply": ..., "changes": [...]}."""
-    request = build(talk, state, names)
+    request = build(talk, state, names, plan)
     try:
         import anthropic
     except ImportError:
         raise ChatError("The chat needs one more package: python -m pip install anthropic") from None
 
     try:
-        with anthropic.Anthropic(api_key=fresh_key(), timeout=90, max_retries=1) as client:
+        with anthropic.Anthropic(api_key=fresh_key(), timeout=180 if plan else 90, max_retries=1) as client:
             answer = client.beta.messages.create(**request)
     except anthropic.AuthenticationError:
         raise ChatError("Claude didn't accept this computer's sign-in or key. " + SETUP.split(". ", 1)[1]) from None
