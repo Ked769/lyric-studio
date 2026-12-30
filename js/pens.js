@@ -99,14 +99,31 @@ export function nib({ thick = .2, thin = .035, angle = 0, wide = 1, waist = 3, s
   };
 }
 
-/** Solid slabs. fill decides what they're made of. */
-export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color = 'face', side = 'ink', gap = .05, space = .3, edge = 0, from = 'both' }) {
+/** Push the outline of a cut outwards. The holes in a slab letter are what you read it by. */
+function widen(cut, by, w) {
+  const n = cut.length, turn = Math.sign(cut.reduce((sum, [x, y], i) => { const [p, q] = cut[(i + 1) % n]; return sum + x * q - p * y; }, 0)) || 1;
+  const side = i => { const [a, b] = cut[i], [c, d] = cut[(i + 1) % n], l = Math.hypot(c - a, d - b) || 1; return [(d - b) / l * turn, (a - c) / l * turn]; };
+  return cut.map(([x, y], i) => {
+    const [a, b] = side((i + n - 1) % n), [c, d] = side(i), k = by / Math.max(.4, 1 + a * c + b * d);
+    return [clamp(x + (a + c) * k, 0, w), clamp(y + (b + d) * k, 0, 10)];
+  });
+}
+
+const boxOf = cut => [0, 1].flatMap(k => [Math.min(...cut.map(p => p[k])), Math.max(...cut.map(p => p[k]))]);
+/** Widen the cuts that have room for it. Two that run into each other would fill in again, or leave a hairline. */
+function opened(cuts, by, w) {
+  const wide = cuts.map(c => widen(c, by, w)), boxes = wide.map(boxOf), thin = 1.1;
+  return cuts.map((cut, i) => boxes.some((b, j) => { const a = boxes[i]; return i !== j && a[0] < b[1] + thin && b[0] < a[1] + thin && a[2] < b[3] + thin && b[2] < a[3] + thin; }) ? cut : wide[i]);
+}
+
+/** Solid slabs. open is how far the holes and notches are opened up. fill decides what they're made of. */
+export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color = 'face', side = 'ink', gap = .07, space = .32, edge = 0, from = 'both', open = .34 }) {
   const paths = new Map();
   const pathOf = ch => {
     if (!paths.has(ch)) {
       const { w, cuts } = BLOCKS[ch], path = new Path2D();
       path.rect(0, 0, w, 10);
-      for (const cut of cuts) { cut.forEach((p, i) => i ? path.lineTo(...p) : path.moveTo(...p)); path.closePath(); }
+      for (const cut of opened(cuts, open, w)) { cut.forEach((p, i) => i ? path.lineTo(...p) : path.moveTo(...p)); path.closePath(); }
       paths.set(ch, path);
     }
     return paths.get(ch);
@@ -142,8 +159,8 @@ export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color 
         ctx.save();
         ctx.clip(path, 'evenodd');
         ctx.fillStyle = ink; ctx.beginPath();
-        for (let i = 0; i < 46; i++) {
-          const x = hash(i, index * 7 + 3) * w, y = 10 * hash(i + 60, index * 5 + 1) ** (i % 2 ? .45 : 2.2), r = .06 + .5 * hash(i, 90 + index) ** 4;
+        for (let i = 0; i < 26; i++) {
+          const x = hash(i, index * 7 + 3) * w, y = 10 * hash(i + 60, index * 5 + 1) ** (i % 2 ? .45 : 2.2), r = .06 + .3 * hash(i, 90 + index) ** 4;
           ctx.moveTo(x + r, y); ctx.ellipse(x, y, r, r * (.4 + hash(i, 91)), i, 0, TAU);
         }
         ctx.fill();
@@ -172,6 +189,7 @@ export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color 
       }
       ctx.fillStyle = mix(ink, look.a, .55);
       if (fill === 'split') ctx.fillStyle = look.a;
+      if (fill === 'bands' || fill === 'static') ctx.fillStyle = mix(look.a, face, .3); // these need their edges to stay readable
       ctx.fill(path, 'evenodd');
       ctx.save();
       ctx.clip(path, 'evenodd');
@@ -279,7 +297,7 @@ export function blades({ width = .21, barbs = 2, over = .13, soft = 2, metal = '
       let fill = look.face;
       if (metal) {
         fill = ctx.createLinearGradient(0, -.1, 0, 1.1);
-        const stops = { chrome: [[0, fg], [.3, a], [.47, fg], [.52, mix(ink, a, .5)], [.62, a], [1, fg]], ember: [[0, fg], [.35, b], [.7, a], [1, mix(a, ink, .6)]], ice: [[0, fg], [.5, mix(fg, a, .5)], [1, a]] }[metal];
+        const stops = { chrome: [[0, fg], [.32, mix(a, fg, .3)], [.47, fg], [.52, mix(a, ink, .2)], [.64, mix(a, fg, .2)], [1, fg]], ember: [[0, fg], [.35, b], [.7, a], [1, mix(a, ink, .6)]], ice: [[0, fg], [.5, mix(fg, a, .5)], [1, a]] }[metal];
         for (const s of stops) fill.addColorStop(...s);
       }
       for (const style of [ink, fill]) {

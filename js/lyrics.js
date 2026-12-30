@@ -173,7 +173,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
   const cast = (only?.length ? only : profile.cast).filter(n => STYLES[n]);
   let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
 
-  let lastCut = -99, recent = [];
+  let lastCut = -99, lastBig = -99, recent = [];
   const spread = { heavy: 12, sad: 18, tender: 18, dreamy: 16 }[profile.tone] || 13;
   const big = lines.flatMap(l => l.words).filter(w => BIG.has(cutFor(w.text))).map(w => w.start), bigSoon = t => big.some(b => b > t && b < t + spread);
   /** Somewhere new, that isn't where we are. */
@@ -204,7 +204,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
 
   lines.forEach((line, i) => {
     if (line.start - free > GAP) { addBreak(free, line.start - .06); scene = null; }
-    else if (++count % 9 === 0) stanza++; // singers who never stop still get a change of scenery
+    else if (++count % tone.verse === 0) stanza++; // singers who never stop still get a change of scenery
     const words = line.words, end = Math.min(line.next - .02, words.at(-1).end + 1.1);
     const key = words.map(w => w.text.toLowerCase()).join(' '), seed = (seedOf(key) ^ profile.seed & 0xffff) >>> 0;
 
@@ -212,7 +212,11 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
     // Anything new just avoids looking like the line right before it.
     const old = seen.get(key), others = list => list.length > 1 ? list.filter(x => x !== previous && x !== lastLayout) : list;
     const style = line.tags.find(t => STYLES[t]) || old?.style || pick(others(cast), seed);
-    const layout = line.tags.find(t => LAYOUTS.includes(t)) || old?.layout || pick(others(profile.layouts), seed >>> 5);
+    const asked = line.tags.find(t => LAYOUTS.includes(t));
+    let layout = asked || old?.layout || pick(others(profile.layouts), seed >>> 5);
+    // One word at a time is a trump card: short lines only, and not again for half a minute
+    if (layout === 'big' && !asked && (words.length > 4 || line.start - lastBig < 30)) layout = pick(others(profile.layouts.filter(l => l !== 'big')), seed >>> 5);
+    if (layout === 'big') lastBig = line.start;
     seen.set(key, { style, layout });
     previous = style; lastLayout = layout;
 
@@ -249,7 +253,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null, 
       lastCut = w.start; recent = [...recent, name].slice(-3); // the same trick twice in a row isn't a trick any more
       break;
     }
-    show.push({ kind: 'line', cut, start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    show.push({ kind: 'line', asked: asked === 'big', cut, start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
     if (cut) { const { stanza: to, ...place } = cut.to; stanza = to; scene = place; sceneAge = 0; } // and that's where we are now
     free = end;
   });

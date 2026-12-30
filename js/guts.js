@@ -135,4 +135,25 @@ function clawed(ctx, W, H, f) {
   ctx.globalAlpha = 1;
 }
 
+/**
+ * A filter over the heavy breakdowns: somebody turned the lights off. What's left is one dim light
+ * wandering about in the smoke. It reaches further when the low end hits, so the thing in the
+ * dark only shows itself in time with the music. much fades it in and out.
+ */
+export const LIT = { gullet: .3, monolith: .65, clawed: .7, embers: .6, inkblot: .7, rupture: .8 }; // these are dark enough to begin with
+export function gloom(ctx, W, H, f, much = 1) {
+  const t = f.flow * .12, x0 = Math.sin(f.flow * .21 + f.seed) * W / H * .2, y0 = Math.sin(f.flow * .27 + f.seed * 2) * .12, reach = .3 + f.bass * .13 + f.kick * .1;
+  const smoke = (x, y) => churn(x * 1.5 + 3, y * 1.9 + 5, t);
+  ctx.save();
+  ctx.globalAlpha = much; ctx.globalCompositeOperation = 'multiply'; // everything it touches gets darker
+  soft(ctx, W, H, { pal: { bg: mix('#000000', f.pal.c, .16) } }, mix(f.pal.a, '#ffffff', .55), '#ffffff', (x, y) => {
+    const d = Math.hypot((x - x0) * .75, y - y0), light = Math.exp(-((d / reach) ** 2)), s = smoke(x, y);
+    return [Math.min(.72, light * (.4 + s * .65)) + .04 * s, light * .6];
+  }, 64);
+  // and a little haze where the light catches the smoke
+  ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = much * .22;
+  soft(ctx, W, H, { pal: { bg: '#000000' } }, f.pal.a, f.pal.b, (x, y) => { const d = Math.hypot((x - x0) * .6, y - y0); return [Math.exp(-((d / .55) ** 2)) * smoke(x + 7, y) ** 2, .15]; }, 64);
+  ctx.restore();
+}
+
 export const GUTS = { gullet: [gullet, .8], sinew: [sinew, .7], maw: [maw, .95], veins: [veins, .45], rupture: [rupture, .85], bowels: [bowels, .55], clawed: [clawed, .65] };

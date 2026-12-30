@@ -36,15 +36,16 @@ function palette(hue, scheme, strength, paper, n) {
 // Each mood has its own drawer of hues, and every verse takes the next one. Strong enough to
 // feel like colour, dark or dusty enough to not feel like a disco.
 //   hues, bg [lightness, strength], a / b / c [lightness, strength, how far from the hue]
+//   A hue can be a pair, then b takes the second one. No greens in heavy: dark green looks ill, not evil.
 const DRAWERS = {
-  heavy: { hues: [27, 105, 20, 48, 240, 29, 75, 16], bg: [.125, .045], fg: [.94, .025, 80], a: [.58, .21, 0], b: [.72, .14, 32], c: [.4, .14, -6] },
+  heavy: { hues: [[25, 230], [300, 45], [262, 20], [42, 300], [350, 75], [236, 28], [280, 350], [20, 60]], bg: [.12, .05], fg: [.94, .025, 80], a: [.58, .21, 0], b: [.76, .13, 0], c: [.38, .14, -8] },
   sad: { hues: [250, 285, 215, 335, 190, 265, 40], bg: [.17, .05], fg: [.94, .02, 80], a: [.74, .105, 0], b: [.8, .085, 150], c: [.54, .1, -30] },
   tender: { hues: [30, 350, 75, 145, 15, 310], bg: [.2, .05], fg: [.965, .025, 80], a: [.78, .13, 0], b: [.84, .11, 55], c: [.66, .11, -70] },
   dreamy: { hues: [285, 320, 200, 255, 170, 345], bg: [.165, .075], fg: [.965, .02, 300], a: [.76, .14, 0], b: [.84, .11, -75], c: [.62, .15, 45] },
 };
 function drawer({ hues, bg, fg, a, b, c }, roll, n) {
-  const hue = hues[(Math.floor(roll(1) * hues.length) + n) % hues.length] + (roll(30 + n) - .5) * 14, tint = ([l, much, by]) => oklch(l, much, hue + by);
-  return { bg: oklch(bg[0] + n % 2 * .025, bg[1], hue), ink: oklch(.07, .02, hue), fg: oklch(...fg), a: tint(a), b: tint(b), c: tint(c) };
+  const [first, second] = [hues[(Math.floor(roll(1) * hues.length) + n) % hues.length]].flat(), hue = first + (roll(30 + n) - .5) * 14, tint = ([l, much, by], from = hue) => oklch(l, much, from + by);
+  return { bg: oklch(bg[0] + n % 2 * .025, bg[1], hue), ink: oklch(.07, .02, hue), fg: oklch(...fg), a: tint(a), b: tint(b, second ?? hue), c: tint(c) };
 }
 
 /** want: one of the names in tone.js, or 'auto' to let the song say. tweak: { size, motion, paint }, what people asked for on top. */
@@ -88,7 +89,7 @@ export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto', 
   const top = Object.entries(moods).sort((x, y) => y[1] - x[1]).slice(0, 3).map(m => m[0]);
   const base = HUES[top[0]] + (roll(1) - .5) * 70, scheme = Math.floor(roll(2) * 5), strength = .12 + .07 * clamp(busy + quick * .5) + roll(3) * .03;
   const papery = moods.sweet + moods.hand + moods.elegant + moods.retro > moods.dark + moods.heavy + moods.space ? .45 : .15;
-  const palettes = Array.from({ length: 6 }, (_, n) => DRAWERS[name] ? drawer(DRAWERS[name], roll, n) : palette(base + [0, 25, -40, 160, 60, 200][n] + (n > 2 ? HUES[top[1]] - HUES[top[0]] : 0) * .5, (scheme + (n > 3)) % 5, strength, roll(20 + n) < papery && n > 0, n));
+  const palettes = Array.from({ length: DRAWERS[name] ? 8 : 6 }, (_, n) => DRAWERS[name] ? drawer(DRAWERS[name], roll, n) : palette(base + [0, 25, -40, 160, 60, 200][n] + (n > 2 ? HUES[top[1]] - HUES[top[0]] : 0) * .5, (scheme + (n > 3)) % 5, strength, roll(20 + n) < papery && n > 0, n));
 
   const visuals = Object.keys(BREAKS).map((v, i) => [v, roll(i + 400) + (tone.love.includes(v) ? .6 : 0)]).filter(([v]) => tone.visuals ? tone.visuals.includes(v) : !SLOW[v] && !GUTS[v]);
   const layouts = LAYOUTS.map((l, i) => [l, roll(i + 300) * (l === 'ring' ? .55 : 1)]) // ring is pretty but slow to read

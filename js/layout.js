@@ -61,8 +61,8 @@ export function arrange(line, W, H) {
   let out;
 
   switch (layout) {
-    case 'big': // one word at a time, as large as it goes
-      return items.map(({ w, z }, i) => { const h = Math.min(W * .84 / (w / z), H * .56) * (line.size || 1); return { x: W / 2, y: H / 2, h, wide: w / z * h / (words[i].room || 1), turn: 0, stretch: 1, row: 0 }; });
+    case 'big': // one word at a time, large but not wall to wall, unless somebody asked for exactly this
+      return items.map(({ w, z }, i) => { const h = Math.min(W * (line.asked ? .84 : .56) / (w / z), H * (line.asked ? .5 : .3)) * (line.size || 1); return { x: W / 2, y: H / 2, h, wide: w / z * h / (words[i].room || 1), turn: 0, stretch: 1, row: 0 }; });
     case 'stack': {
       const set = rows(.86, .78, { even: false }), used = set.size.reduce((a, s, r) => a + s * (set.tall[r] + gap), 0);
       out = place(items, set, space, W, H, gap, undefined, undefined, solid ? clamp(H * .78 / used, 1, 1.5) : 1); // slabs don't mind being stretched
@@ -139,6 +139,15 @@ export function arrange(line, W, H) {
 
   // Quiet songs get a bit more air around the words, and people can ask for bigger or smaller
   if (line.size && line.size !== 1) for (const p of out) { const c = layout === 'corner' ? [W * .07, H * .92] : layout === 'left' ? [W * .08, H / 2] : [W / 2, H / 2]; p.x = c[0] + (p.x - c[0]) * line.size; p.y = c[1] + (p.y - c[1]) * line.size; p.h *= line.size; p.wide *= line.size; }
+
+  // Two words blown up to fill the screen shout a lot louder than most songs mean to. So letters
+  // have a tallest size, and a line may only take up so much of the picture.
+  if (!line.asked) {
+    const tallest = Math.max(...out.map((p, i) => p.h * p.stretch / Math.max(1, items[i].z))), xs = out.flatMap(p => [p.x - p.wide / 2, p.x + p.wide / 2]), ys = out.flatMap(p => [p.y - p.h * p.stretch / 2, p.y + p.h * p.stretch / 2]);
+    const [l, r, t, b] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], area = (r - l) * (b - t) / (W * H);
+    const k = Math.min(1, Math.min(W, H) * .23 / tallest, Math.sqrt(.42 / area)), cx = layout === 'left' ? l : layout === 'corner' ? l : (l + r) / 2, cy = layout === 'corner' ? b : (t + b) / 2;
+    for (const p of out) { p.x = cx + (p.x - cx) * k; p.y = cy + (p.y - cy) * k; p.h *= k; p.wide *= k; }
+  }
 
   // Shrink and slide until every corner is on screen
   let x0 = W, x1 = 0, y0 = H, y1 = 0;

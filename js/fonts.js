@@ -36,8 +36,8 @@ const CABINET = [
   // ---- slabs ----
   ['slab', 'heavy party', block({})],
   ['poster', 'heavy retro', block({ side: 'a', depth: .13 })],
-  ['tower', 'heavy dark', block({ wide: .55, depth: .05, gap: .035 })],
-  ['bulldozer', 'heavy wild', block({ wide: 1.45, depth: .08 })],
+  ['tower', 'heavy dark', block({ wide: .66, depth: .05, gap: .06 })],
+  ['bulldozer', 'heavy wild', block({ wide: 1.3, depth: .08 })],
   ['italic', 'heavy heat party', block({ slant: .28, depth: .08, side: 'a' })],
   ['stencil', 'heavy dark digital', block({ fill: 'bands', depth: 0 })],
   ['outline', 'space elegant', block({ fill: 'outline', depth: 0 })],
@@ -80,9 +80,9 @@ const CABINET = [
   ['fatbrush', 'hand heavy wild', nib({ thick: .3, thin: .07, angle: -.4, wide: 1.15 })],
   ['ribbon', 'elegant sweet', nib({ thick: .16, thin: .02, angle: .7, shade: .03, waist: 3.7 })],
   ['opera', 'elegant sad', nib({ thick: .11, thin: .018, angle: 0, wide: .75, waist: 2.1, serif: .05, gap: .12 })],
-  ['broadside', 'heavy retro', nib({ thick: .34, thin: .04, angle: 0, soft: 0, wide: 1.3, serif: .05, gap: .12 })],
+  ['broadside', 'heavy retro', nib({ thick: .25, thin: .045, angle: 0, soft: 0, wide: 1.2, serif: .05, gap: .13 })],
   ['wedding', 'elegant sweet calm', nib({ thick: .1, thin: .016, angle: -1, wide: 1.1, waist: 4 })],
-  ['scythe', 'dark wild', nib({ thick: .26, thin: .015, angle: -1.15, wide: .95, soft: 1 })],
+  ['scythe', 'dark wild', nib({ thick: .21, thin: .025, angle: -1.15, wide: .95, soft: 1 })],
   ['woodtype', 'retro heavy', nib({ thick: .13, thin: .09, angle: 1.57, soft: 0, serif: .1, wide: .8, gap: .13, color: 'b' })],
   ['ink', 'hand sad calm', nib({ thick: .22, thin: .03, angle: -.55, wide: 1.1, waist: 3.5, shade: .02 })],
 
@@ -90,7 +90,7 @@ const CABINET = [
   ['scrawl', 'hand wild', hand({})],
   ['marker', 'hand party', hand({ width: .17, second: 0, shake: .035 })],
   ['pencil', 'hand sad calm', hand({ width: .03, second: .018, passes: 3, loose: .06, shake: .02 })],
-  ['frantic', 'wild dark hand', hand({ width: .035, passes: 5, loose: .16, shake: .07, second: 0, speed: 12 })],
+  ['frantic', 'wild dark hand', hand({ width: .042, passes: 3, loose: .1, shake: .05, second: 0, speed: 12 })],
   ['kid', 'hand sweet', hand({ width: .11, shake: .16, second: 0, wide: 1.05, speed: 3, lean: 0, color: 'b' })],
   ['chalk', 'hand calm retro', hand({ width: .1, second: .05, rough: 1, shake: .03, loose: .05, speed: 4 })],
   ['lipstick', 'hand sweet party', hand({ width: .16, second: .04, loose: .05, shake: .03, lean: .25, color: 'a' })],
@@ -99,14 +99,14 @@ const CABINET = [
   ['bigloops', 'hand soft sweet', hand({ width: .08, wide: 1.4, waist: 3.8, shake: .05, second: 0, soft: 3, lean: .2, color: 'c' })],
 
   // ---- blades ----
-  ['thorn', 'dark wild heavy', blades({})],
+  ['thorn', 'dark wild heavy', blades({ width: .175 })],
   ['katana', 'dark elegant', blades({ width: .14, barbs: 0, over: .22, metal: 'ice' })],
-  ['bramble', 'dark nature wild', blades({ width: .1, barbs: 5, over: .08, metal: null })],
+  ['bramble', 'dark nature wild', blades({ width: .125, barbs: 3, over: .08, metal: null })],
   ['wildfire', 'heat wild', blades({ width: .26, barbs: 4, over: .1, metal: 'ember' })],
   ['icicle', 'cold elegant', blades({ width: .17, barbs: 1, over: .2, metal: 'ice', soft: 0, wide: .9 })],
-  ['fang', 'dark heavy', blades({ width: .32, barbs: 1, over: .05, wide: 1.2 })],
+  ['fang', 'dark heavy', blades({ width: .215, barbs: 1, over: .05, wide: 1.2, gap: .13 })],
   ['feather', 'soft nature elegant', blades({ width: .12, barbs: 0, over: .1, metal: null, soft: 3, waist: 3.8 })],
-  ['tribal', 'wild retro dark', blades({ width: .24, barbs: 2, over: .24, soft: 1, metal: null, wide: 1.2, waist: 2.4 })],
+  ['tribal', 'wild retro dark', blades({ width: .175, barbs: 1, over: .18, soft: 1, metal: null, wide: 1.2, waist: 2.4 })],
 
   // ---- things on a string ----
   ['pearls', 'elegant sweet', beads({ motif: 'dot', size: .115, step: .105 })],
@@ -127,7 +127,7 @@ const CABINET = [
   ['melody', 'party calm sweet', beads({ motif: 'note', size: .25, step: .19, wire: .022, follow: false, sway: .3, colors: ['fg', 'a', 'b'] })],
   ['fireworks', 'party space wild', beads({ motif: 'burst', size: .21, step: .16, follow: false, sway: 1.4, colors: ['a', 'b', 'fg', 'c'] })],
   ['bubbles', 'water soft sweet', beads({ motif: 'ring', size: .19, step: .11, follow: false, colors: ['c', 'fg', 'c', 'b'] })],
-  ['barbedwire', 'dark heavy', beads({ motif: 'stitch', size: .15, step: .2, wire: .035, colors: ['fg'] })],
+  ['barbedwire', 'dark heavy', beads({ motif: 'stitch', size: .13, step: .22, wire: .055, colors: ['fg'] })],
   ['rail', 'retro heavy', beads({ motif: 'slash', size: .24, step: .075, colors: ['face', 'a'] })],
 
   // ---- see-through ----
@@ -180,11 +180,11 @@ const CABINET = [
   ['noodle', 'soft sweet', wriggle({ amp: .035, turns: 5, width: .1, speed: 4, color: 'b' })],
 
   // ---- for serious songs ----
-  ['gravestone', 'heavy dark', nib({ thick: .23, thin: .03, angle: 0, soft: 0, serif: .06, wide: .68, waist: 2.3, gap: .13 })],
+  ['gravestone', 'heavy dark', nib({ thick: .185, thin: .035, angle: 0, soft: 0, serif: .06, wide: .74, waist: 2.3, gap: .13 })],
   ['cathedral', 'dark heavy elegant', nib({ thick: .19, thin: .018, angle: -.9, soft: 0, wide: .5, gap: .07, waist: 2.4 })],
-  ['razor', 'dark elegant', blades({ width: .1, barbs: 0, over: .3, soft: 0, metal: null, wide: .82, gap: .14 })],
+  ['razor', 'dark elegant', blades({ width: .12, barbs: 0, over: .2, soft: 0, metal: null, wide: .82, gap: .14 })],
   ['ruin', 'heavy dark', block({ fill: 'worn', depth: 0, wide: .92 })],
-  ['iron', 'heavy dark', block({ fill: 'worn', depth: 0, wide: .56, gap: .045 })],
+  ['iron', 'heavy dark', block({ fill: 'worn', depth: 0, wide: .68, gap: .07 })],
   ['scratched', 'dark hand', hand({ width: .032, passes: 3, loose: .05, shake: .045, second: 0, soft: 0, lean: 0, wide: .8, speed: 5, cap: 'butt' })],
   ['longhand', 'sad calm hand', hand({ width: .034, second: 0, shake: .012, soft: 3, lean: .2, wide: 1.1, waist: 3.8, speed: 0, gap: .05 })],
   ['faint', 'sad calm', lines({ pen: .05, wide: 1.15, radius: 1, cap: 'round', gap: .16, waist: 3.6, layers: [[.2, 'fg', .05], [.12, 'fg', .09], [.045, 'face', .92]] })],

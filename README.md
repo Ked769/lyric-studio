@@ -56,7 +56,7 @@ whole song still decides the lettering, colours and visuals.
 Every song gets a mood first: heavy, sad, tender, dreamy, bold or party. It's worked out from
 the words, the title, the key, and how loud and distorted it is. The mood leans on the look: which
 letterings and colours come first, what moves behind the words, how hard things hit. Heavy songs
-get throats, teeth and veins, sad ones get rain and open water, and neither gets bubble letters.
+get throats, teeth and veins, and their breakdowns go dark. Sad ones get rain and open water, and neither gets bubble letters.
 Wrong guess? Pick another one under "mood".
 
 "Shuffle" rolls again within the mood, "undo" goes back. "All letterings" lets you pick them

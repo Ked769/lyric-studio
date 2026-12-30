@@ -12,6 +12,8 @@ import { stemmed } from './words.js';
 // scenes    cell backgrounds. null means the song rolls its own
 // cells, behind, veil   how bright the cells are, how often a visual sits behind the words
 //           instead, and how much that one is turned down so you can still read
+// verse     this many lines and the colours move on
+// gloom     breakdowns go dark, see gloom() in guts.js
 // swap      a word that would act too cheerful does this instead
 export const TONES = {
   heavy: {
@@ -21,7 +23,7 @@ export const TONES = {
     scenes: 'throat boil veiny flame storm drip pulse', love: 'gullet sinew maw veins rupture bowels clawed',
     swap: { weep: 'drizzle', run: 'shake', love: 'beat', sparkle: 'shake', bloom: 'grow', sing: 'shout' },
     move: { arrive: null, time: .1, exit: null, out: .12, pop: .1, beat: 1.15, hit: 1.15, speed: .9, push: .014, fade: 0, cut: 1.3, light: .9 },
-    size: 1, grain: .05, dark: .5, flood: .3, wordColour: .6, cells: .9, behind: .7, veil: .42, hold: 1,
+    gloom: 1, size: 1, grain: .05, dark: .5, flood: .3, wordColour: .6, cells: .9, behind: .7, veil: .42, verse: 4, hold: 1,
   },
   sad: {
     label: 'sad', cast: 8, clash: 'party sweet wild digital',
@@ -30,7 +32,7 @@ export const TONES = {
     scenes: 'rain snow fog waves drip wind stars', love: 'sea willow downpour threadbare',
     swap: { love: 'float', beat: 'float', shout: 'stretch', burst: 'fade', sparkle: 'fade', orbit: 'float', dance: 'swing', spin: 'swing', jump: 'rise' },
     move: { arrive: [1, 7, 8, 8], time: .26, exit: [0, 1, 7], out: .3, pop: .03, beat: .4, hit: .45, speed: .7, push: .012, fade: .5, cut: 2, light: .7 },
-    size: .88, grain: .03, dark: .45, flood: .06, wordColour: .7, cells: .85, behind: .6, veil: .4, hold: 1.4,
+    size: .88, grain: .03, dark: .45, flood: .06, wordColour: .7, cells: .85, behind: .6, veil: .4, verse: 9, hold: 1.4,
   },
   tender: {
     label: 'tender', cast: 9, clash: 'heavy dark digital',
@@ -39,7 +41,7 @@ export const TONES = {
     scenes: 'bloom sheen waves sun wind stars fog', love: 'rose sunflower pond sea',
     swap: { shout: 'grow' },
     move: { arrive: [1, 2, 7, 8, 6], time: .2, exit: [0, 1, 7], out: .24, pop: .05, beat: .5, hit: .55, speed: .8, push: .012, fade: .3, cut: 1.8, light: .8 },
-    size: .92, grain: .02, dark: .38, flood: .15, wordColour: .85, cells: .75, behind: .55, veil: .5, hold: 1.25,
+    size: .92, grain: .02, dark: .38, flood: .15, wordColour: .85, cells: .75, behind: .55, veil: .5, verse: 8, hold: 1.25,
   },
   dreamy: {
     label: 'dreamy', cast: 9, clash: 'heavy retro',
@@ -48,17 +50,17 @@ export const TONES = {
     scenes: 'stars fog sheen waves bloom idle snow', love: 'aurora galaxy orb',
     swap: { shout: 'stretch' },
     move: { arrive: [1, 2, 5, 7, 8], time: .22, exit: [0, 1, 3, 7], out: .24, pop: .05, beat: .6, hit: .65, speed: .85, push: .014, fade: .3, cut: 1.8, light: .85 },
-    size: .94, grain: .02, dark: .42, flood: .12, wordColour: .85, cells: .75, behind: .55, veil: .5, hold: 1.2,
+    size: .94, grain: .02, dark: .42, flood: .12, wordColour: .85, cells: .75, behind: .55, veil: .5, verse: 8, hold: 1.2,
   },
   bold: {
     label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched', visuals: null, scenes: null, love: '', swap: {},
     move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
-    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, hold: 1,
+    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, verse: 9, hold: 1,
   },
   party: {
     label: 'party', cast: 10, clash: '', likes: '', visuals: null, scenes: null, love: '', swap: {},
     move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
-    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, hold: 1,
+    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, verse: 9, hold: 1,
   },
 };
 for (const t of Object.values(TONES)) for (const k of ['likes', 'clash', 'love', 'visuals', 'scenes']) t[k] = t[k] === null ? null : t[k].split(' ').filter(Boolean);

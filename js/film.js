@@ -5,6 +5,7 @@
 import { BREAKS } from './breaks.js';
 import { CUTS } from './cuts.js';
 import { drawGrid } from './grid.js';
+import { gloom, LIT } from './guts.js';
 import { arrange } from './layout.js';
 import { clean, drawWord, measure, STYLES } from './letters.js';
 import { ACTS } from './meaning.js';
@@ -91,7 +92,9 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   if (!notable.length) notable.push(...clean(title || 'la').split(' ').filter(Boolean), 'OH');
 
   const serious = tone.flood < .4;
+  const sickly = c => { const [r, g, b] = toRgb(c); return mood === 'heavy' && g > r * .95 && g > b * 1.05; }; // greens the lyrics ask for, like "garden"
   const gridOf = ({ scene, color }, pal) => {
+    if (color && sickly(color)) color = null;
     const base = color ? mix(pal.b, color, tone.wordColour) : mix(pal.bg, serious ? pal.a : pal.b, serious ? .85 : .7);
     return { scene, color: pal.paper ? mix(pal.bg, base, .55) : base };
   };
@@ -112,7 +115,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     // Some of the chunkier lines flip to dark letters on a solid colour card
     const chunky = ['block', 'dots', 'nib', 'folded'].includes(STYLES[item.style].kind);
     const flood = !item.cut && !pal.paper && !item.visual && layout !== 'echo' && chunky && dice(5) < tone.flood;
-    const card = serious ? pick([mix(pal.a, pal.ink, .25), pal.c], item.seed >>> 7) : pick([pal.a, pal.b, pal.c], item.seed >>> 7);
+    const card = serious ? pick([mix(pal.a, pal.ink, .35), pal.c], item.seed >>> 7) : pick([pal.a, pal.b, pal.c], item.seed >>> 7);
     return {
       ...item, words, layout, flood, next: item.cut && behind(item.cut.to, colours(item.cut.to.stanza, Math.max(item.start, item.cut.from)), item.cut.from), n, size: tone.size,
       pal: flood ? { ...pal, bg: card, fg: pal.ink, ink: mix(card, pal.ink, .3), a: mix(card, pal.ink, .82), b: mix(card, '#ffffff', .85), c: mix(card, pal.ink, .9) } : pal,
@@ -258,6 +261,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     ctx.translate(-W / 2, -H / 2);
     BREAKS[item.visual][0](ctx, W, H, f);
     ctx.restore();
+    if (tone.gloom) gloom(ctx, W, H, f, (LIT[item.visual] || 1) * clamp(local / .5 + (item.opening ? 1 : 0)) * clamp((item.end - t) / .35 + .3));
 
     // The song's name over the intro, if there's time to read it
     if (item.opening && item.end > 2.2 && title) {
@@ -277,7 +281,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     const key = `${W}x${H}`;
     if (!cards.has(key)) {
       const words = title.split(/\s+/).map(w => ({ show: clean(w), z: 1 })).filter(w => w.show), small = profile.cast[1] || lead;
-      const list = words.length ? arrange({ style: lead, layout: 'centre', seed: 1, words }, W, H * .8).map((p, i) => ({ style: lead, text: words[i].show, x: p.x - p.wide / 2, y: p.y - p.h / 2, h: p.h })) : [];
+      const list = words.length ? arrange({ style: lead, layout: 'centre', seed: 1, words, asked: true }, W, H * .8).map((p, i) => ({ style: lead, text: words[i].show, x: p.x - p.wide / 2, y: p.y - p.h / 2, h: p.h })) : [];
       const by = artist.split(/\s+/).map(clean).filter(Boolean), gap = STYLES[small].space, wide = by.reduce((s, w) => s + measure(small, w) + gap, -gap);
       const h = Math.min(H * .075, W * .7 / Math.max(1, wide)), y = Math.min(H * .9 - h, Math.max(H * .5, ...list.map(p => p.y + p.h)) + H * .06);
       let x = (W - wide * h) / 2;
@@ -311,7 +315,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
       }
       // darker corners pull the eye in
       ctx.drawImage(corners(W, H, item?.pal.paper ? .12 : tone.dark), 0, 0);
-      if (tone.grain) grain(ctx, W, H, t, tone.grain);
+      if (tone.grain) grain(ctx, W, H, t, tone.grain * (tone.gloom && item?.kind === 'break' ? 1.6 : 1));
       ctx.restore();
     },
   };
