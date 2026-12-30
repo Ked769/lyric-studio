@@ -35,6 +35,13 @@
       <button id="golive" disabled>go live</button>
       <label class="button">try with a recording<input id="pretend" type="file" accept="audio/*,video/mp4" hidden></label>
     </div>
+    <form id="ask">
+      <div id="talk" role="log" aria-label="Conversation" hidden></div>
+      <div class="row">
+        <input id="say" disabled maxlength="1000" autocomplete="off" placeholder="ask for a change: make the chorus red" aria-label="Ask Claude for a change" title="Sends the title, lyrics and settings to Claude. Never the sound.">
+        <button id="send" disabled>ask Claude</button>
+      </div>
+    </form>
   </section>
 
   <aside>

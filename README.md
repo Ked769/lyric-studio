@@ -66,6 +66,23 @@ Some words also change what's behind them, right as they're sung. War drops bomb
 shatters the background, drown floods it, fire burns through. They're kept well apart on
 purpose, and "word transitions" turns them off.
 
+## Asking for changes
+
+Under the preview there's a box where you can ask Claude for a change: "make the chorus red", "calmer
+in the second verse", "line 4 should say…". It moves the studio's own controls, so everything it does
+shows up in the lyrics and the menus, and every answer has an undo. It can't add photos or new drawings.
+
+It needs one package and an account in the [Claude Console](https://platform.claude.com). That's
+separate from claude.ai, and usage is billed to it:
+
+    python -m pip install anthropic
+    ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+
+Restart `server.py` if you set a key. The key stays with the server and never reaches the page.
+Claude gets the title, artist, lyrics, settings and what you type. Never the sound. Everything else in the studio works without it.
+
+## Tags
+
 You can overrule any line by writing a tag in the lyrics:
 
     [00:12.40] a line of the song
@@ -121,6 +138,7 @@ off, so somebody should have a hand on the arrow keys.
 | `js/pens.js`, `js/glyphs.js` | the ways of building a letter, and the raw shapes |
 | `js/meaning.js` | what words mean and how they move |
 | `js/maths.js`, `js/breaks.js` | breakdown visuals |
+| `chat.py`, `js/chat.js` | the chat box: asking Claude, and doing what it says |
 | `js/tone.js` | the moods: what each one prefers, and the words that give a mood away |
 | `js/profile.js` | how a song picks its look within its mood |
 | `js/cuts.js` | transitions, and which words call for them |

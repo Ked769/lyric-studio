@@ -3,8 +3,8 @@ Little local server for the lyric video studio.
 
     python server.py        then open http://localhost:5173
 
-It does the three things a browser can't do on its own: grab the audio with
-yt-dlp, look the lyrics up, and save finished videos into renders/.
+It does the things a browser can't do on its own: grab the audio with yt-dlp,
+look the lyrics up, talk to Claude, and save finished videos into renders/.
 Everything you can actually see is drawn in js/.
 """
 import json
@@ -19,6 +19,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import align
+import chat
 
 PORT = 5173
 ROOT = Path(__file__).parent
@@ -246,12 +247,17 @@ class Handler(SimpleHTTPRequestHandler):
             elif path.path == "/api/progress":
                 self.rfile.read(size)
                 self.reply(200, {"ready": align.ready(), "progress": max(align.progress.values(), default=None)})
+            elif path.path == "/api/chat":
+                if size > 500_000:
+                    raise Oops("That's too much to send in one go.")
+                said = json.loads(self.rfile.read(size))
+                self.reply(200, chat.ask(said["talk"], said["state"], said["names"]))
             elif path.path == "/api/render":
                 name = urllib.parse.parse_qs(path.query).get("name", ["video"])[0]
                 self.reply(200, {"file": self.save_render(name, size)})
             else:
                 self.reply(404, {"error": "No such thing."})
-        except Oops as err:
+        except (Oops, chat.ChatError) as err:
             self.reply(400, {"error": str(err)})
         except Exception as err:
             self.log_error("%r", err)

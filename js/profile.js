@@ -47,8 +47,8 @@ function drawer({ hues, bg, fg, a, b, c }, roll, n) {
   return { bg: oklch(bg[0] + n % 2 * .025, bg[1], hue), ink: oklch(.07, .02, hue), fg: oklch(...fg), a: tint(a), b: tint(b), c: tint(c) };
 }
 
-/** tone: one of the names in tone.js, or 'auto' to let the song say. */
-export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto') {
+/** want: one of the names in tone.js, or 'auto' to let the song say. tweak: { size, motion, paint }, what people asked for on top. */
+export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto', tweak = null) {
   const name = TONES[want] ? want : toneOf(audio, lines, title), tone = TONES[name];
   const words = lines.flatMap(l => l.words.map(w => w.text)), seed = seedOf(`${title}|${words.slice(0, 40).join(' ')}|${shuffle}`);
   const roll = n => hash(seed & 0xffff, n);
@@ -96,7 +96,7 @@ export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto') 
   if (!layouts.some(l => ['stack', 'centre', 'left', 'tower'].includes(l))) layouts.push('stack');
 
   return {
-    tone: name, seed, moods, top, cast, palettes, layouts, bpm,
+    tone: name, tweak, seed, moods, top, cast, palettes, layouts, bpm,
     rows: 58 + Math.floor(roll(6) * 44),
     mark: ['square', 'square', 'round', 'diamond', 'plus', 'dash'][Math.floor(roll(7) * 6)],
     scenes: (tone.scenes || ['fog', 'waves', 'sheen', 'wind', 'pulse', 'bloom', 'idle', 'stars', 'snow']).map((s, i) => [s, roll(i + 50)]).sort((x, y) => y[1] - x[1]).slice(0, 5).map(s => s[0]),

@@ -8,7 +8,7 @@ import { drawGrid } from './grid.js';
 import { arrange } from './layout.js';
 import { clean, drawWord, measure, STYLES } from './letters.js';
 import { ACTS } from './meaning.js';
-import { clamp, easeOut, hash, lerp, mix, pick, spring } from './paint.js';
+import { clamp, easeOut, hash, lerp, mix, pick, spring, toRgb } from './paint.js';
 import { TONES } from './tone.js';
 
 const LEAD = .045; // a touch early, because a word that's exactly on time already feels late
@@ -68,10 +68,22 @@ function grain(ctx, W, H, t, much) {
   ctx.globalAlpha = 1;
 }
 
+/** The mood, with what the person asked for on top. */
+function tuned(tone, { size = 1, motion = 1 } = {}) {
+  const { move } = tone;
+  return { ...tone, size: tone.size * size, move: { ...move, pop: move.pop * motion, beat: move.beat * motion, hit: move.hit * motion, push: move.push * motion, speed: move.speed * (.5 + motion * .5) } };
+}
+/** Colours somebody picked by hand. The rest of the palette follows from them. */
+function painted(pal, { background: bg, accent: a, second: b }) {
+  const [r, g, blue] = toRgb(bg), paper = r * .3 + g * .59 + blue * .11 > 140;
+  return paper ? { bg, ink: mix(bg, '#ffffff', .6), fg: mix('#0c0a0a', bg, .1), a, b, c: mix(a, b, .5), paper }
+    : { bg, ink: mix(bg, '#000000', .65), fg: mix('#fffaf2', bg, .05), a, b, c: mix(a, bg, .45) };
+}
+
 export function createFilm({ audio, timeline, profile, title = '', artist = '' }) {
   // Enough to build this exact film again somewhere else, like in a render worker
-  const { palettes: colours, seed, cast, rows, mark, tone: mood } = profile, tone = TONES[mood] || TONES.party, move = tone.move;
-  const recipe = { audio: audio.data, timeline, title, artist, profile: { palettes: colours, seed, cast, rows, mark, tone: mood } };
+  const { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak } = profile, tone = tuned(TONES[mood] || TONES.party, tweak || {}), move = tone.move;
+  const recipe = { audio: audio.data, timeline, title, artist, profile: { palettes: drawer, seed, cast, rows, mark, tone: mood, tweak } };
   const { palettes, seed: songSeed } = profile, lead = profile.cast[0];
 
   // The words worth showing off, for the visuals that use them
@@ -85,10 +97,11 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   };
   /** A background without a line in front of it yet. */
   const behind = (to, pal, start) => ({ ...to, pal, start, grid: gridOf(to, pal) });
+  const colours = (stanza, t) => { const pal = palettes[stanza % palettes.length], by = tweak?.paint?.findLast(p => t >= p.from - .1 && t < p.to - .1); return by ? painted(pal, by) : pal; };
 
   // Work out the look of everything now, so drawing a frame is just drawing.
   const items = timeline.map((item, n) => {
-    const pal = palettes[(item.stanza ?? 0) % palettes.length];
+    const pal = colours(item.stanza ?? 0, item.start);
     if (item.kind === 'break') return { ...item, pal };
     const words = item.words.map(w => ({ ...w, show: clean(w.text), z: ACTS[w.act]?.size || 1, room: ACTS[w.act]?.room || 1 })).filter(w => w.show);
     let { layout } = item;
@@ -101,7 +114,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     const flood = !item.cut && !pal.paper && !item.visual && layout !== 'echo' && chunky && dice(5) < tone.flood;
     const card = serious ? pick([mix(pal.a, pal.ink, .25), pal.c], item.seed >>> 7) : pick([pal.a, pal.b, pal.c], item.seed >>> 7);
     return {
-      ...item, words, layout, flood, next: item.cut && behind(item.cut.to, palettes[item.cut.to.stanza % palettes.length], item.cut.from), n, size: tone.size,
+      ...item, words, layout, flood, next: item.cut && behind(item.cut.to, colours(item.cut.to.stanza, Math.max(item.start, item.cut.from)), item.cut.from), n, size: tone.size,
       pal: flood ? { ...pal, bg: card, fg: pal.ink, ink: mix(card, pal.ink, .3), a: mix(card, pal.ink, .82), b: mix(card, '#ffffff', .85), c: mix(card, pal.ink, .9) } : pal,
       grid: flood ? { scene: item.scene, color: mix(card, pal.ink, .45) } : gridOf(item, pal),
       arrive: move.arrive ? ARRIVALS[pick(move.arrive, Math.floor(dice(11) * 97))] : ARRIVALS[Math.floor(dice(11) * 7)], exit: move.exit ? EXITS[pick(move.exit, Math.floor(dice(12) * 97))] : EXITS[Math.floor(dice(12) * 6)], lean: (dice(2) - .5) * .014 * Math.min(1, move.beat + .15), places: new Map(),

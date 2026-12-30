@@ -137,8 +137,8 @@ export function arrange(line, W, H) {
     default: out = place(items, rows(.84, .72), space, W, H, gap); // centre, wall
   }
 
-  // Quiet songs get a bit more air around the words
-  if (line.size && line.size < 1) for (const p of out) { const c = layout === 'corner' ? [W * .07, H * .92] : layout === 'left' ? [W * .08, H / 2] : [W / 2, H / 2]; p.x = c[0] + (p.x - c[0]) * line.size; p.y = c[1] + (p.y - c[1]) * line.size; p.h *= line.size; p.wide *= line.size; }
+  // Quiet songs get a bit more air around the words, and people can ask for bigger or smaller
+  if (line.size && line.size !== 1) for (const p of out) { const c = layout === 'corner' ? [W * .07, H * .92] : layout === 'left' ? [W * .08, H / 2] : [W / 2, H / 2]; p.x = c[0] + (p.x - c[0]) * line.size; p.y = c[1] + (p.y - c[1]) * line.size; p.h *= line.size; p.wide *= line.size; }
 
   // Shrink and slide until every corner is on screen
   let x0 = W, x1 = 0, y0 = H, y1 = 0;

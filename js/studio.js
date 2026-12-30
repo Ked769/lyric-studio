@@ -1,5 +1,6 @@
 // The page itself: get a song, fix the lyrics, watch it, render it.
 import { listen } from './audio.js';
+import { apply, describe, NAMES } from './chat.js';
 import { DEMO, makeDemoSong } from './demo.js';
 import { createFilm } from './film.js';
 import { focusOn, RANGES } from './focus.js';
@@ -13,6 +14,7 @@ import { clamp } from './paint.js';
 import { hearVoice } from './voice.js';
 
 const $ = id => document.getElementById(id);
+function plain() { return { size: 1, motion: 1, paint: [] }; }
 const stage = $('stage'), stageCtx = stage.getContext('2d', { alpha: false });
 const sound = new AudioContext({ sampleRate: 48000 });
 
@@ -21,6 +23,7 @@ let film = null;
 let sheet = null;      // the lyrics with a time for every word, from readLyrics()
 let shuffle = 0;       // which roll of the dice we're on
 let nudge = 0;         // seconds, from the - and + buttons
+let tweak = plain();   // size, motion and colours, from the chat box
 let only = new Set();  // letterings picked by hand. Empty means the song decides
 let at = 0;            // where we are when paused
 let playing = null;    // { source, since } while the song runs
@@ -51,16 +54,23 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [] 
   $('artist').value = saved?.artist ?? artist;
   $('lyrics').value = saved?.lyrics || lyrics;
   $('source').textContent = saved?.lyrics && saved.lyrics !== lyrics ? 'your saved version' : source || '';
-  shuffle = saved?.shuffle || 0; nudge = saved?.nudge || 0; only = new Set((saved?.only || []).filter(n => STYLES[n])); $('snap').checked = saved?.snap ?? true;
-  $('tone').value = TONES[saved?.tone] ? saved.tone : 'auto'; $('cuts').checked = saved?.cuts ?? true;
-  setRange(saved?.range || 'bass', saved?.low, saved?.high);
+  settle(saved);
   await listenToRange();
-  for (const b of ['play', 'tap', 'render', 'shuffle', 'golive']) $(b).disabled = false;
+  newTalk();
+  for (const b of ['play', 'tap', 'render', 'shuffle', 'golive', 'say', 'send']) $(b).disabled = false;
   rebuild();
   if (!$('lyrics').value.trim()) say('no lyrics found. Paste some in, then use tap timing');
   else if (!isTimed($('lyrics').value)) say('these lyrics have no timing yet. Use tap timing');
   else say(howItWent());
   alignVoice(); // takes a while the first time, so let people play with the rest meanwhile
+}
+
+/** Put every control back the way it was saved. */
+function settle(saved) {
+  shuffle = saved?.shuffle || 0; nudge = saved?.nudge || 0; only = new Set((saved?.only || []).filter(n => STYLES[n])); $('snap').checked = saved?.snap ?? true;
+  tweak = { ...plain(), ...saved?.tweak };
+  $('tone').value = TONES[saved?.tone] ? saved.tone : 'auto'; $('cuts').checked = saved?.cuts ?? true;
+  setRange(saved?.range || 'bass', saved?.low, saved?.high);
 }
 
 function howItWent() {
@@ -122,17 +132,20 @@ $('find').onclick = () => busy(async () => {
 
 // ---- building the film ----
 
+/** What the aligner cares about. Tags can come and go without placing every word again. */
+const justWords = () => song ? JSON.stringify(linesToAlign($('lyrics').value, song.buffer.duration).map(l => [l.start, l.words])) : '';
+
 /** relook: only the look changed, so the word timing (the slow part) can stay. */
 function rebuild(relook = false) {
   if (!song) return;
   const title = $('title').value, artist = $('artist').value, { audio, focus, buffer, voice, heard } = song;
   if (!relook || !sheet) {
     // The aligner's answer only counts for the exact lyrics it was given
-    const aligned = $('snap').checked && song.aligned?.text === $('lyrics').value ? song.aligned : null;
+    const aligned = $('snap').checked && song.aligned?.text === justWords() ? song.aligned : null;
     sheet = readLyrics($('lyrics').value, buffer.duration, { aligned, voice: $('snap').checked ? voice : null, heard, nudge });
     sheet.exact = !!aligned;
   }
-  const profile = profileOf(audio, sheet.lines, title, shuffle, $('tone').value);
+  const profile = profileOf(audio, sheet.lines, title, shuffle, $('tone').value, tweak);
   // The whole song decides what it looks like. Only the chosen range makes it move.
   const cuts = { ...audio, beats: focus.beats, beatIndex: focus.beatIndex };
   film = createFilm({ audio: focus, timeline: buildTimeline(sheet, cuts, profile, { only: [...only], cuts: $('cuts').checked }), profile, title, artist });
@@ -144,9 +157,8 @@ function rebuild(relook = false) {
   drawTrackBase();
   paint();
 }
-function save() {
-  if (song) localStorage.setItem(`song:${song.id}`, JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, tone: $('tone').value, cuts: $('cuts').checked, range: $('range').value, low: Number($('low').value), high: Number($('high').value) }));
-}
+const settings = () => JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, tone: $('tone').value, cuts: $('cuts').checked, range: $('range').value, low: Number($('low').value), high: Number($('high').value), tweak });
+function save() { if (song) localStorage.setItem(`song:${song.id}`, settings()); }
 function changed(relook) { save(); rebuild(relook); }
 let typing;
 for (const id of ['lyrics', 'title', 'artist']) $(id).addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(() => { changed(); if (id === 'lyrics') alignVoice(); }, 600); });
@@ -169,17 +181,19 @@ async function rawSound(buffer) {
   return pcm;
 }
 
-let aligning = 0, aligningNow = false;
+let aligning = 0, aligningNow = false, aligningText = '';
 async function alignVoice() {
-  const mine = song, text = $('lyrics').value, turn = ++aligning;
-  if (!mine || !text.trim() || mine.aligned?.text === text) return;
+  const mine = song, lyrics = $('lyrics').value, text = justWords();
+  if (!mine || !lyrics.trim() || (aligningNow && aligningText === text)) return;
+  const turn = ++aligning;
+  if (mine.aligned?.text === text) { aligningNow = false; return; } // back to words we've already placed
   const still = () => song === mine && turn === aligning;
   let done = false;
   try {
     if (!(await ask('/api/progress', {})).ready) return;
-    const lines = linesToAlign(text, mine.buffer.duration);
+    const lines = linesToAlign(lyrics, mine.buffer.duration);
     if (!lines.length) return;
-    aligningNow = true;
+    aligningNow = true; aligningText = text;
     const pcm = mine.pcm ||= await rawSound(mine.buffer);
     (async () => { // keep people posted, but don't talk over a render
       while (!done && still()) {
@@ -231,6 +245,77 @@ setRange('bass');
 
 $('tone').append(new Option('auto', 'auto'), ...Object.entries(TONES).map(([name, t]) => new Option(t.label, name)));
 $('tone').onchange = $('cuts').onchange = () => changed(true);
+
+// ---- asking for changes ----
+
+let talk = [];    // what's been said, for Claude: { role, text }
+let news = '';    // things that happened since, that Claude should hear about with the next message
+let undos = [];   // one per change: { before, after, button }
+
+function newTalk() { talk = []; news = ''; undos = []; $('talk').replaceChildren(); $('talk').hidden = true; }
+function bubble(who, text) {
+  const p = document.createElement('p');
+  p.className = who; p.textContent = text;
+  $('talk').hidden = false; $('talk').append(p); $('talk').scrollTop = 1e6;
+  return p;
+}
+/** Take over settings that were changed by the chat, or by undoing it. */
+async function takeOver(before, then) {
+  const range = [$('low').value, $('high').value].join();
+  $('title').value = then.title; $('artist').value = then.artist; $('lyrics').value = then.lyrics;
+  settle(then);
+  if (range !== [$('low').value, $('high').value].join()) await listenToRange();
+  changed(before.lyrics === then.lyrics && before.nudge === then.nudge);
+  alignVoice(); // does nothing when the words are still the same
+}
+async function undo(step) {
+  if (!song || rendering) return;
+  if (settings() !== step.after && !step.sure) { step.sure = true; step.button.textContent = 'undo, and everything after it?'; return; }
+  await takeOver(JSON.parse(settings()), JSON.parse(step.before));
+  for (const s of undos.splice(undos.indexOf(step))) { s.button.disabled = true; s.button.textContent = 'undone'; }
+  news += '[The person undid your last change, and anything after it.]\n';
+}
+$('ask').onsubmit = async e => {
+  e.preventDefault();
+  const text = $('say').value.trim(), mine = song;
+  if (!text || !mine || $('send').disabled) return;
+  const before = settings(), now = JSON.parse(before);
+  $('say').value = ''; $('send').disabled = true;
+  bubble('me', text);
+  const wait = bubble('claude waiting', 'thinking…');
+  const request = [...talk, { role: 'user', text: news + text }];
+  try {
+    const state = describe({ lyrics: now.lyrics, film, title: now.title, artist: now.artist, length: mine.buffer.duration, settings: {
+      mood: now.tone, mood_now: film.recipe.profile.tone, letterings: now.only.length ? now.only : 'chosen by the song', letterings_now: film.recipe.profile.cast, transitions: now.cuts, size: tweak.size, motion: tweak.motion, colours: tweak.paint, follow: [now.low, now.high],
+    } });
+    const { reply, changes } = await ask('/api/chat', { talk: request, state, names: NAMES });
+    if (song !== mine) return; // somebody opened another song in the meantime
+    if (changes.length && rendering) throw new Error('A render is running, so nothing was changed. Ask again when it\'s done.');
+    if (changes.length && settings() !== before) throw new Error('You changed something while Claude was thinking, so nothing was touched. Ask again.');
+    // work on a copy, then take it over in one go
+    const desk = { ...now, tweak: structuredClone(tweak), range: null, parts: film.items.filter(i => i.kind === 'break'), moved: nudge + sheet.info.moved, timed: isTimed(now.lyrics) };
+    const { done, refused } = apply(desk, changes);
+    if (done) {
+      const [low, high] = desk.range || [now.low, now.high], known = Object.keys(RANGES).find(r => RANGES[r][1] === low && RANGES[r][2] === high);
+      await takeOver(now, { ...now, lyrics: desk.lyrics, tone: desk.tone, only: desk.only, cuts: desk.cuts, nudge: desk.nudge, shuffle: desk.shuffle, tweak: desk.tweak, ...desk.range && { range: known || 'own', low, high } });
+    }
+    talk = [...request, { role: 'assistant', text: reply || 'Done.' }];
+    news = refused.length ? `[The studio turned down ${refused.length} of your changes: ${refused.slice(0, 5).join('; ')}.]\n` : '';
+    wait.className = 'claude'; wait.textContent = reply || 'Done.';
+    if (refused.length) bubble('claude bad', `${done ? 'Part of that' : 'That'} didn't work: ${refused.slice(0, 3).join('; ')}.`);
+    if (done) {
+      const button = document.createElement('button'), step = { before, after: settings(), button };
+      button.type = 'button'; button.textContent = 'undo'; button.onclick = () => undo(step);
+      wait.append(' ', button); undos.push(step);
+    }
+  } catch (err) {
+    console.error(err);
+    if (song === mine) { wait.className = 'claude bad'; wait.textContent = err.message || String(err); $('say').value ||= text; }
+  } finally {
+    $('send').disabled = !song;
+    $('talk').scrollTop = 1e6;
+  }
+};
 
 // ---- lettering samples ----
 
