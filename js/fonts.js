@@ -179,6 +179,19 @@ const CABINET = [
   ['signal', 'digital space', wriggle({ kind: 'square', amp: .05, turns: 7, width: .028, speed: 6 })],
   ['noodle', 'soft sweet', wriggle({ amp: .035, turns: 5, width: .1, speed: 4, color: 'b' })],
 
+  // ---- for serious songs ----
+  ['gravestone', 'heavy dark', nib({ thick: .23, thin: .03, angle: 0, soft: 0, serif: .06, wide: .68, waist: 2.3, gap: .13 })],
+  ['cathedral', 'dark heavy elegant', nib({ thick: .19, thin: .018, angle: -.9, soft: 0, wide: .5, gap: .07, waist: 2.4 })],
+  ['razor', 'dark elegant', blades({ width: .1, barbs: 0, over: .3, soft: 0, metal: null, wide: .82, gap: .14 })],
+  ['ruin', 'heavy dark', block({ fill: 'worn', depth: 0, wide: .92 })],
+  ['iron', 'heavy dark', block({ fill: 'worn', depth: 0, wide: .56, gap: .045 })],
+  ['scratched', 'dark hand', hand({ width: .032, passes: 3, loose: .05, shake: .045, second: 0, soft: 0, lean: 0, wide: .8, speed: 5, cap: 'butt' })],
+  ['longhand', 'sad calm hand', hand({ width: .034, second: 0, shake: .012, soft: 3, lean: .2, wide: 1.1, waist: 3.8, speed: 0, gap: .05 })],
+  ['faint', 'sad calm', lines({ pen: .05, wide: 1.15, radius: 1, cap: 'round', gap: .16, waist: 3.6, layers: [[.2, 'fg', .05], [.12, 'fg', .09], [.045, 'face', .92]] })],
+  ['typed', 'sad hand', nib({ thick: .075, thin: .05, angle: 0, soft: 1, serif: .075, wide: .82, gap: .2, space: .55 })],
+  ['tearstain', 'sad hand', nib({ thick: .13, thin: .022, angle: -.5, soft: 2, wide: 1.02, waist: 3.6, gap: .1 })],
+  ['letterpress', 'elegant sad', nib({ thick: .12, thin: .024, angle: 0, soft: 2, serif: .045, wide: .95, waist: 3.3, gap: .14 })],
+
   // ---- rails ----
   ['railway', 'retro heavy', rails({})],
   ['dna', 'nature digital space', rails({ twist: .85, apart: .22, rung: .018, step: .07 })],

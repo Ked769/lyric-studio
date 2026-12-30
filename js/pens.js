@@ -137,6 +137,22 @@ export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color 
       if (edge) { ctx.strokeStyle = look.a; ctx.lineWidth = edge; ctx.stroke(path); }
       ctx.fillStyle = face;
       if (fill === 'solid') return ctx.fill(path, 'evenodd');
+      if (fill === 'worn') { // solid, but it's been standing outside for a hundred years
+        ctx.fill(path, 'evenodd');
+        ctx.save();
+        ctx.clip(path, 'evenodd');
+        ctx.fillStyle = ink; ctx.beginPath();
+        for (let i = 0; i < 46; i++) {
+          const x = hash(i, index * 7 + 3) * w, y = 10 * hash(i + 60, index * 5 + 1) ** (i % 2 ? .45 : 2.2), r = .06 + .5 * hash(i, 90 + index) ** 4;
+          ctx.moveTo(x + r, y); ctx.ellipse(x, y, r, r * (.4 + hash(i, 91)), i, 0, TAU);
+        }
+        ctx.fill();
+        ctx.strokeStyle = ink; ctx.lineWidth = .11; ctx.beginPath(); ctx.moveTo(hash(index, 11) * w, -1);
+        for (let k = 1; k < 7; k++) ctx.lineTo(hash(index, 11) * w + (hash(k, index + 20) - .5) * 2.4, k * 1.9 - 1);
+        ctx.stroke();
+        ctx.restore();
+        return;
+      }
       if (fill === 'fade') {
         const g = ctx.createLinearGradient(0, 0, 0, 10);
         g.addColorStop(0, look.b); g.addColorStop(.5, look.a); g.addColorStop(1, look.fg);

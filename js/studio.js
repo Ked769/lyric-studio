@@ -7,6 +7,7 @@ import { drawWord, measure, STYLES } from './letters.js';
 import { goLive, listInputs } from './live.js';
 import { buildTimeline, isTimed, linesToAlign, parse, readLyrics, stamp } from './lyrics.js';
 import { profileOf } from './profile.js';
+import { TONES } from './tone.js';
 import { renderVideo, SHAPES } from './render.js';
 import { clamp } from './paint.js';
 import { hearVoice } from './voice.js';
@@ -51,6 +52,7 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [] 
   $('lyrics').value = saved?.lyrics || lyrics;
   $('source').textContent = saved?.lyrics && saved.lyrics !== lyrics ? 'your saved version' : source || '';
   shuffle = saved?.shuffle || 0; nudge = saved?.nudge || 0; only = new Set((saved?.only || []).filter(n => STYLES[n])); $('snap').checked = saved?.snap ?? true;
+  $('tone').value = TONES[saved?.tone] ? saved.tone : 'auto';
   setRange(saved?.range || 'bass', saved?.low, saved?.high);
   await listenToRange();
   for (const b of ['play', 'tap', 'render', 'shuffle', 'golive']) $(b).disabled = false;
@@ -130,11 +132,12 @@ function rebuild(relook = false) {
     sheet = readLyrics($('lyrics').value, buffer.duration, { aligned, voice: $('snap').checked ? voice : null, heard, nudge });
     sheet.exact = !!aligned;
   }
-  const profile = profileOf(audio, sheet.lines, title, shuffle);
+  const profile = profileOf(audio, sheet.lines, title, shuffle, $('tone').value);
   // The whole song decides what it looks like. Only the chosen range makes it move.
   const cuts = { ...audio, beats: focus.beats, beatIndex: focus.beatIndex };
   film = createFilm({ audio: focus, timeline: buildTimeline(sheet, cuts, profile, { only: [...only] }), profile, title, artist });
-  $('mood').textContent = `${profile.top.join(', ')}${profile.bpm ? `, ${profile.bpm} bpm` : ''}`;
+  $('tone').options[0].text = $('tone').value === 'auto' ? `auto (${TONES[profile.tone].label})` : 'auto';
+  $('mood').textContent = profile.bpm ? `${profile.bpm} bpm` : '';
   $('nudge').textContent = `${nudge > 0 ? '+' : ''}${nudge.toFixed(2)}s`;
   $('unshuffle').disabled = !shuffle;
   showCast(only.size ? [...only] : profile.cast, profile.palettes[0]);
@@ -142,7 +145,7 @@ function rebuild(relook = false) {
   paint();
 }
 function save() {
-  if (song) localStorage.setItem(`song:${song.id}`, JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, range: $('range').value, low: Number($('low').value), high: Number($('high').value) }));
+  if (song) localStorage.setItem(`song:${song.id}`, JSON.stringify({ title: $('title').value, artist: $('artist').value, lyrics: $('lyrics').value, shuffle, nudge, only: [...only], snap: $('snap').checked, tone: $('tone').value, range: $('range').value, low: Number($('low').value), high: Number($('high').value) }));
 }
 function changed(relook) { save(); rebuild(relook); }
 let typing;
@@ -225,6 +228,9 @@ async function rangeChanged() {
 $('range').onchange = () => { setRange($('range').value, Number($('low').value), Number($('high').value)); rangeChanged(); };
 for (const id of ['low', 'high']) $(id).onchange = () => { $('range').value = 'own'; rangeChanged(); };
 setRange('bass');
+
+$('tone').append(new Option('auto', 'auto'), ...Object.entries(TONES).map(([name, t]) => new Option(t.label, name)));
+$('tone').onchange = () => changed(true);
 
 // ---- lettering samples ----
 

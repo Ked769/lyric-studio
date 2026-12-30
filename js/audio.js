@@ -20,7 +20,8 @@ export async function listen(buffer, onProgress = () => {}) {
   const spectrum = new Float32Array(frames * BANDS);
   const re = new Float32Array(SIZE), im = new Float32Array(SIZE);
   const notes = new Float64Array(12), hz = k => k * sampleRate / SIZE;
-  let grit = 0, loudSum = 0;
+  let grit = 0, loudSum = 0, power = 0;
+  for (let i = 0; i < length; i += 16) power += left[i] ** 2;
 
   // band edges spaced like an ear hears them, 40 Hz up to 12 kHz
   const edge = i => Math.max(1, Math.round(40 * 300 ** (i / BANDS) * SIZE / sampleRate));
@@ -142,7 +143,7 @@ export async function listen(buffer, onProgress = () => {}) {
   const best = shape => Math.max(...Array.from({ length: 12 }, (_, i) => alike(shape, i)));
 
   return createAudio({
-    minor: best(minor) - best(major), grit: grit / (loudSum || 1),
+    minor: best(minor) - best(major), grit: grit / (loudSum || 1), loud: Math.sqrt(power / Math.max(1, length / 16)),
     duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle,
     brightness: average(30, BANDS).reduce((a, b) => a + b, 0) / frames, punch: kicks.length / duration, fizz: hats.length / duration,
   });
@@ -150,7 +151,7 @@ export async function listen(buffer, onProgress = () => {}) {
 
 /** Everything listen() found out, ready to be asked about. The data is plain numbers, so it can be sent to a worker. */
 export function createAudio(data) {
-  const { duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle, brightness, punch, fizz, forces, minor = 0, grit = 0, rate = RATE } = data;
+  const { duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle, brightness, punch, fizz, forces, minor = 0, grit = 0, loud = .2, rate = RATE } = data;
 
   const read = (track, t) => {
     const x = clamp(t * rate, 0, frames - 1), i = Math.floor(x), j = Math.min(frames - 1, i + 1);
@@ -178,7 +179,7 @@ export function createAudio(data) {
   };
 
   return {
-    data, duration, beats, beatIndex, bpm, change, brightness, punch, fizz, minor, grit,
+    data, duration, beats, beatIndex, bpm, change, brightness, punch, fizz, minor, grit, loud,
     kick: thump(kicks, 7, forces), snare: thump(snares, 9), hat: thump(hats, 14), snareCount: countOf(snares),
     tune: t => read(tune, t), drive: t => read(drive, t),
     bass: t => read(bass, t), mid: t => read(mid, t), high: t => read(high, t),

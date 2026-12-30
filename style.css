@@ -38,7 +38,7 @@ button.main { flex: 1; background: var(--hot); border-color: var(--hot); color: 
 fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 6px; float: left; width: 100%; }
 #mood { color: var(--ink); }
-#look > .row { margin-top: 6px; }
+#look > .row { margin: 6px 0; clear: both; }
 #cast { clear: both; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 #cast canvas { width: 100%; display: block; }
 .check { display: flex; align-items: center; gap: 6px; cursor: pointer; }

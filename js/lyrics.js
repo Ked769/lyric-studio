@@ -16,6 +16,7 @@ import { STYLES } from './fonts.js';
 import { BREAKS } from './breaks.js';
 import { meaningOf } from './meaning.js';
 import { LAYOUTS } from './profile.js';
+import { actFor, TONES } from './tone.js';
 import { alignWords, captionLag, findOffset, introShift, matchHeard, paceOf, USUAL, weightOf } from './voice.js';
 import { clamp, hash, pick, seedOf } from './paint.js';
 
@@ -149,13 +150,13 @@ export function readLyrics(text, duration, { aligned = null, voice = null, heard
 }
 
 /** Cut a long gap into parts where the music itself changes, a few seconds each. */
-function cutAtChanges(audio, start, end) {
+function cutAtChanges(audio, start, end, hold = 1) {
   const cuts = [start];
-  while (end - cuts.at(-1) > 9) {
+  while (end - cuts.at(-1) > 9 * hold) {
     const from = cuts.at(-1);
-    let best = from + 6, top = -1;
-    for (let t = from + 3.5; t < Math.min(from + 10, end - 3); t += .1) {
-      const value = audio.change(t) * (1 - Math.abs(t - from - 6.5) * .05);
+    let best = from + 6 * hold, top = -1;
+    for (let t = from + 3.5 * hold; t < Math.min(from + 10 * hold, end - 3); t += .1) {
+      const value = audio.change(t) * (1 - Math.abs(t - from - 6.5 * hold) * .05);
       if (value > top) { top = value; best = t; }
     }
     // land on a beat, a cut that's nearly in time looks worse than one that isn't at all
@@ -166,7 +167,7 @@ function cutAtChanges(audio, start, end) {
 }
 
 export function buildTimeline({ lines, tagged }, audio, profile, { only = null } = {}) {
-  const show = [], { duration } = audio, seen = new Map(), usedVisuals = [];
+  const show = [], tone = TONES[profile.tone] || TONES.party, { duration } = audio, seen = new Map(), usedVisuals = [];
   const cast = (only?.length ? only : profile.cast).filter(n => STYLES[n]);
   let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
 
@@ -176,13 +177,13 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
     const parts = [...(tags[0]?.from > start + .5 ? [{ from: start }] : []), ...tags];
     if (!parts.length) parts.push({ from: start });
     parts.forEach((part, p) => {
-      const cuts = cutAtChanges(audio, p ? part.from : start, parts[p + 1]?.from ?? end);
+      const cuts = cutAtChanges(audio, p ? part.from : start, parts[p + 1]?.from ?? end, tone.hold);
       cuts.slice(0, -1).forEach((from, i) => {
         const to = cuts[i + 1];
         // how hard is this bit going? Quiet bits get slow curves, drops get tunnels
         let energy = 0;
         for (let k = 0; k < 8; k++) energy += audio.level(from + (to - from) * (k + .5) / 8) / 8;
-        const fits = profile.visualsFor(clamp(energy * 1.15)).filter(v => !usedVisuals.slice(-12).includes(v));
+        const fits = profile.visualsFor(clamp(energy * 1.15)).filter(v => !usedVisuals.slice(-Math.min(12, tone.visuals ? tone.visuals.length - 4 : 12)).includes(v));
         const visual = i === 0 && part.visual || fits[0];
         usedVisuals.push(visual);
         show.push({ kind: 'break', start: from, end: to, opening: from === 0, visual, energy, seed: profile.seed + show.length * 7, stanza: stanza++ });
@@ -209,9 +210,9 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
     const acted = words.map((w, n) => {
       const meaning = meaningOf(w.text);
       if (!meaning) return w;
-      const fits = meaning.letters.filter(l => STYLES[l] && l !== style), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
+      const fits = meaning.letters.filter(l => STYLES[l] && l !== style && (!tone.fonts || tone.fonts.includes(l))), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
       if (own) special++;
-      return { ...w, act: meaning.act, style: own ? pick(fits, profile.seed + n) : null };
+      return { ...w, act: actFor(tone, meaning.act), style: own ? pick(fits, profile.seed + n) : null };
     });
 
     // Words the canvas knows pick the background. It hangs around for a couple of lines,
@@ -219,6 +220,11 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
     const known = words.map(w => lookup(w.text.replace(/[^\p{L}]/gu, ''))).filter(Boolean).at(-1);
     const wanted = line.tags.find(t => Object.hasOwn(SCENES, t));
     if (wanted) { scene = { scene: wanted }; sceneAge = 0; }
+    else if (tone.air.length) { // serious songs breathe, they don't change wallpaper every line
+      const calls = known && { rain: 'rain', storm: 'rain', drip: tone === TONES.heavy ? 'smoke' : 'rain', snow: 'snowing', stars: 'motes', flame: 'ash', fog: 'smoke', waves: 'strings' }[known.scene];
+      if (calls) { scene = { scene: 'fog', air: calls, color: known.color }; sceneAge = 0; }
+      else if (!scene || ++sceneAge > 4) { scene = { scene: 'fog', air: pick(tone.air, Math.floor(hash(profile.seed & 0xffff, i + 900) * 97)) }; sceneAge = 0; }
+    }
     else if (known) { scene = known; sceneAge = 0; }
     else if (!scene || ++sceneAge > 2) {
       const dice = hash(profile.seed & 0xffff, i + 900);
