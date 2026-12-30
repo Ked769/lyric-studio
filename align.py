@@ -327,9 +327,12 @@ def align(pcm, lines):
     places, film = talking.find_lines(letters, voice, lines, spelled, whole_level(pcm, T))
     for a, b in film:  # nobody sings during a scene
         letters[int(a / STEP):int(b / STEP), 4:] -= 4
+    wanted, kept = len(lines), list(range(len(lines)))
     if places is not None:
-        ends = list(places[1:]) + [T * STEP]
-        lines = [{"words": l["words"], "start": float(s), "limit": float(max(s + .3, e))} for l, s, e in zip(lines, places, ends)]
+        kept = [n for n in kept if places[n] is not None]
+        # until the next line, but nobody holds the last word for half a minute
+        ends = [places[n] for n in kept[1:]] + [T * STEP]
+        lines = [{"words": lines[n]["words"], "start": float(places[n]), "limit": float(max(places[n] + .3, min(e, places[n] + 4 + 1.5 * len(lines[n]["words"]))))} for n, e in zip(kept, ends)]
 
     # "Anything goes": lets the path sit out oohs, ad-libs and the crowd between two lines
     anything = np.maximum(letters[:, 4:].max(1), letters[:, 0]) - 1.2
@@ -377,7 +380,10 @@ def align(pcm, lines):
             a, b = line[0][0], line[-1][1]
             if sum(max(0, min(b, y) - max(a, x)) for x, y in film) > .6 * (b - a):
                 out[n] = []
-        return {"shift": round(shift, 2), "words": out, "key": key, "scenes": film, "empty": talking.empty(voice, T, film), "jumps": places is not None}
+        every = [[] for _ in range(wanted)]
+        for n, line in zip(kept, out):
+            every[n] = line
+        return {"shift": round(shift, 2), "words": every, "key": key, "scenes": film, "empty": talking.empty(voice, T, film), "jumps": places is not None}
 
     def line_starts(path):
         seen = {}
@@ -391,12 +397,12 @@ def align(pcm, lines):
         return pack(path, 0.) if path else None
 
     # Is the sheet for another cut of the song? Try with all the freedom in the world first.
-    free = run(0, T)
+    free = run(0, T) if places is None else None  # those lines already know where they belong
     offs = np.array([t - lines[n]["start"] for n, t in line_starts(free).items()]) if free else np.zeros(1)
     shift = float(np.median(offs))
     if np.mean(np.abs(offs - shift) < 1.5) < .5:
         shift = 0.
-    path = run(shift / STEP, 1.5 / STEP) or run(shift / STEP, 5 / STEP) or free
+    path = run(shift / STEP, (.8 if places is not None else 1.5) / STEP) or run(shift / STEP, 5 / STEP) or free
     if path is None:
         return None
 

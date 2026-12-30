@@ -90,7 +90,7 @@ Every change can be undone with Ctrl+Z, redone with Ctrl+Shift+Z.
 **Scenes.** Music videos often stop the song for some dialogue, or start with it. The studio hears the difference between
 talking and singing, and notices when the music steps back. Those parts are called "Scene", stay calm, and get no lyrics.
 Give them the original video as a background to show what happens. When a scene was put in the middle, every
-line after it still finds its own place. Long solos are found by listening for where the voice stops, not only by the lyrics.
+line after it still finds its own place. A chant the video sings one time less than the lyrics say is left out once, not squeezed in. Long solos are found by listening for where the voice stops, not only by the lyrics.
 
 **The original video.** "Get the video" downloads the picture that goes with a YouTube link, once, at
 720p. "Open a clip" uses any MP4 from your computer. It's dimmed so the words stay readable, and has

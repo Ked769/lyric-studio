@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -43,11 +44,14 @@ class Oops(Exception):
 def lrclib(path, **params):
     query = urllib.parse.urlencode({k: v for k, v in params.items() if v})
     req = urllib.request.Request(f"{LRCLIB}/{path}?{query}", headers={"User-Agent": "word-canvas/1.0"})
-    try:
-        with urllib.request.urlopen(req, timeout=15) as res:
-            return json.load(res)
-    except (urllib.error.URLError, TimeoutError, ValueError):
-        return None  # not found, or offline. either way: no lyrics from here
+    for wait in (1, 3, None):
+        try:
+            with urllib.request.urlopen(req, timeout=15) as res:
+                return json.load(res)
+        except (urllib.error.URLError, TimeoutError, ValueError) as err:
+            if wait is None or getattr(err, "code", 500) == 404:
+                return None  # not found, or offline. either way: no lyrics from here
+            time.sleep(wait)  # a busy moment, it's a free service after all
 
 
 def loose(text):

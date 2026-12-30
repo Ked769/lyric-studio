@@ -5,7 +5,10 @@ f,title,artist,dur,cap=sys.argv[1:6]; d=np.load(f'songs/heard/{f}.npz'); V=d['vo
 align.listen=lambda pcm:(d['letters'].astype(np.float32),V)
 MIX=json.load(open('songs/test/mix.json')); m=MIX.get(f)
 align.whole_level=lambda pcm,n:np.interp(np.arange(n)*.02,np.arange(len(m))*2+1,np.array(m)/1000) if m else np.full(n,.3)
-v=server.find_lyrics(title,artist,float(dur),['A.R. Rahman','Mohit Chauhan','ROCKSTAR'])[0]; ls=parse(v['lyrics'],float(dur)); t=time.time(); r=align.align(b'',ls)
+import os,pickle
+P=f'songs/test/lyr-{title}-{dur}.pkl'
+if not os.path.exists(P): pickle.dump(server.find_lyrics(title,artist,float(dur),['A.R. Rahman','Mohit Chauhan','ROCKSTAR'])[0],open(P,'wb'))
+v=pickle.load(open(P,'rb')); ls=parse(v['lyrics'],float(dur)); t=time.time(); r=align.align(b'',ls)
 print(title,len(ls),'lines',round(time.time()-t,1),'s | shift',r['shift'],'jumps',r['jumps'],'scenes',r['scenes'],'empty',r['empty'])
 gone=[i for i,w in enumerate(r['words']) if not w]; print('  left out',[' '.join(ls[i]['words']) for i in gone]); ls=[l for i,l in enumerate(ls) if i not in gone]; r['words']=[w for w in r['words'] if w]; st=[w[0][0] for w in r['words']]
 if not ls[0]['anywhere']:

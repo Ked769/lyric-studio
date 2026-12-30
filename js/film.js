@@ -82,6 +82,13 @@ function painted(pal, { background: bg, accent: a, second: b }) {
     : { bg, ink: mix(bg, '#000000', .65), fg: mix('#fffaf2', bg, .05), a, b, c: mix(a, bg, .45) };
 }
 
+const light = c => { const [r, g, b] = toRgb(c); return (r * .3 + g * .59 + b * .11) / 255; };
+/** Letters with long shadows need the shadow to be clearly darker (or lighter) than the letter. */
+function shadowed(pal) {
+  const face = light(pal.fg), deepen = c => { let out = c; for (let k = 0; k < 6 && Math.abs(light(out) - face) < .38; k++) out = mix(out, face > .5 ? '#000000' : '#ffffff', .2); return out; };
+  return { a: deepen(pal.a), b: deepen(pal.b), c: deepen(pal.c) };
+}
+
 /** smooth: no film grain. It's lovely to look at and terrible to compress. */
 export function createFilm({ audio, timeline, profile, title = '', artist = '', smooth = false }) {
   // Enough to build this exact film again somewhere else, like in a render worker
@@ -247,7 +254,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '', 
       // The word being sung lights up, then settles. On colour cards it's all dark ink.
       const face = now && !line.flood ? mix(pal.fg, pal.a, clamp(1.5 - age * 1.6) * move.light * (STYLES[w.style || style].family === 'shadow' ? .2 : 1)) : pal.fg; // or it melts into its own shadow
       drawWord(ctx, w.style || style, w.show, -p.wide / 2, -p.h * p.stretch / 2, p.h, {
-        ...pal, ...STYLES[w.style || style].family === 'shadow' && quiet, face, age, t, seed: (seed & 0xffff) + i * 101, beat: beat * move.beat, stretch: p.stretch,
+        ...pal, ...STYLES[w.style || style].family === 'shadow' && (quiet || (line.shadow ||= shadowed(pal))), face, age, t, seed: (seed & 0xffff) + i * 101, beat: beat * move.beat, stretch: p.stretch,
         act: act?.letter && ((c, k, n) => act.letter(c, m, k, n)),
       });
       if (act?.extra && !dy) { ctx.scale(p.h, p.h); act.extra(ctx, m); }
