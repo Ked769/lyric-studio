@@ -80,7 +80,7 @@ const fade = (ctx, W, H, top, low) => { const g = ctx.createLinearGradient(0, 0,
 /** What a shadow stands in front of. */
 function backlight(ctx, W, H, f, x, y, r, much) {
   fade(ctx, W, H, mix(f.pal.bg, f.pal.c, .25), mix(f.pal.bg, f.pal.c, .6));
-  const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, mix(f.pal.a, f.pal.fg, .35)); g.addColorStop(.35, f.pal.a); g.addColorStop(1, f.pal.a + '00');
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, mix(f.pal.a, f.pal.fg, .16)); g.addColorStop(.35, f.pal.a); g.addColorStop(1, f.pal.a + '00');
   ctx.globalAlpha = clamp(much * .85); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
 }
 const shadow = f => f.pal.paper ? f.pal.fg : f.pal.ink;
