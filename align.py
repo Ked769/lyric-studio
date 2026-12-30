@@ -24,6 +24,7 @@ MODELS = ROOT / "models"
 CACHE = ROOT / "songs" / "heard"
 RATE = 44100
 PULL = .4           # how much the sheet's own line times count against what we hear
+HELD = .02          # what a pause between two words costs per look, while somebody is clearly singing
 STEP = .02          # seconds between two looks of the aligner
 NFFT, HOP, BINS, FRAMES = 7680, 1024, 3072, 256  # what the vocal model was trained with
 
@@ -221,12 +222,13 @@ def spell(word):
     return out.strip("'") or None
 
 
-def best_path(letters, tokens, first, last, expected=None, pull=0.):
+def best_path(letters, tokens, first, last, expected=None, pull=0., gaps=None, sung=None):
     """
     Viterbi. tokens is the list of letters to get through, in order. first/last limit when each
     may happen (in frames). Gives back the frame each token starts and ends at.
     Between any two letters there may be silence, which is token 0.
     expected: {token index: frame}, for the ones we have a fair idea about. pull is how much that counts.
+    gaps: the tokens with a new word right after them in the same line. sung: how much a pause there costs, per frame.
     """
     import numpy as np
     T, n = len(letters), len(tokens)
@@ -238,6 +240,7 @@ def best_path(letters, tokens, first, last, expected=None, pull=0.):
     skip[3::2] = states[3::2] != states[1:-2:2]
     known = np.array([2 * k + 1 for k in expected or ()], int)
     when = np.array(list((expected or {}).values()), float)
+    between = 2 * np.array(gaps, int) + 2 if gaps else None
     score = np.full(2 * n + 1, -1e9, np.float32)
     score[0] = 0
     back = np.zeros((T, 2 * n + 1), np.int8)
@@ -251,6 +254,8 @@ def best_path(letters, tokens, first, last, expected=None, pull=0.):
         move = np.stack([score, one, two])
         back[t] = move.argmax(0)
         score = move.max(0) + letters[t, states]
+        if between is not None:
+            score[between] -= sung[t]
         score[(t < lo) | (t > hi)] = -1e9
     at = 2 * n if score[2 * n] > score[2 * n - 1] else 2 * n - 1
     ok = score[at] > -1e8
@@ -288,6 +293,14 @@ def snap(words, voice):
             before = w[0]
 
 
+def singing(voice, frames):
+    """0 to 1 for every look of the aligner: is there clearly a voice?"""
+    import numpy as np
+    power = np.sqrt(np.convolve(voice ** 2, np.ones(1600) / 1600, "same"))[::320][:frames]
+    power = np.pad(power, (0, frames - len(power)))
+    return np.clip((power / (np.percentile(power, 90) + 1e-9) - .3) / .3, 0, 1)
+
+
 def align(pcm, lines):
     """lines: [{"words": [...], "start": s, "limit": s}]. Returns starts, ends and how sure we are, per word."""
     import numpy as np
@@ -313,12 +326,17 @@ def align(pcm, lines):
 
     opening = [k for k, who in enumerate(owner) if who and who != owner[k - 1] and who[1] == 0]
 
+    # A long note has no clear letters in it, and used to pass for a pause: the word then began when
+    # the note was over. Somebody is singing something there, so let it be one of the two words.
+    gaps = [k for k in range(len(owner) - 1) if owner[k] and owner[k + 1] and owner[k] != owner[k + 1]]
+    sung = HELD * singing(voice, T)
+
     def run(shift, slack):
         first = np.clip(starts + shift - slack, 0, T).astype(int)
         last = np.clip(limits + shift + slack, 0, T).astype(int)
         first[0], last[-1] = 0, T
         expected = {k: starts[k] + shift for k in opening} if slack < T else None
-        return best_path(letters, tokens, first, last, expected, PULL)
+        return best_path(letters, tokens, first, last, expected, PULL, gaps, sung)
 
     def pack(path, shift):
         sure = [np.exp(letters[path[0][k]:path[1][k] + 1, tokens[k]].max()) if tokens[k] != star else 0 for k in range(len(tokens))]
