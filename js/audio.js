@@ -19,6 +19,8 @@ export async function listen(buffer, onProgress = () => {}) {
   const frames = Math.ceil(duration * RATE) + 1;
   const spectrum = new Float32Array(frames * BANDS);
   const re = new Float32Array(SIZE), im = new Float32Array(SIZE);
+  const notes = new Float64Array(12), hz = k => k * sampleRate / SIZE;
+  let grit = 0, loudSum = 0;
 
   // band edges spaced like an ear hears them, 40 Hz up to 12 kHz
   const edge = i => Math.max(1, Math.round(40 * 300 ** (i / BANDS) * SIZE / sampleRate));
@@ -38,6 +40,15 @@ export async function listen(buffer, onProgress = () => {}) {
       for (let i = lo; i < hi; i++) sum += Math.hypot(re[i], im[i]);
       spectrum[f * BANDS + b] = Math.sqrt(sum / (hi - lo));
     }
+    // For the mood: which notes get played overall, and how much the sound is hiss rather than
+    // notes. Distorted guitars and screaming fill in every gap between the notes.
+    let logs = 0, plain = 0, n = 0;
+    for (let k = Math.ceil(200 / hz(1)); hz(k) < 5000; k++) {
+      const v = Math.hypot(re[k], im[k]);
+      if (hz(k) < 2000) notes[((Math.round(12 * Math.log2(hz(k) / 440)) % 12) + 12) % 12] += Math.sqrt(v);
+      if (hz(k) > 800) { logs += Math.log(v + 1e-7); plain += v; n++; }
+    }
+    grit += plain * Math.exp(logs / n) / (plain / n + 1e-7); loudSum += plain;
     if (f % 600 === 0) { onProgress(f / frames); await new Promise(r => setTimeout(r)); }
   }
 
@@ -119,7 +130,19 @@ export async function listen(buffer, onProgress = () => {}) {
   }
   const bpm = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] || 0;
 
+  // Major or minor? Compare the notes with how often each one turns up in either (Krumhansl's
+  // numbers). Above 0 is minor.
+  const major = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], minor = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+  const alike = (shape, turn) => {
+    const mean = a => a.reduce((x, y) => x + y, 0) / 12, ms = mean(shape), mn = mean(notes);
+    let ab = 0, aa = 0, bb = 0;
+    for (let i = 0; i < 12; i++) { const a = shape[i] - ms, b = notes[(i + turn) % 12] - mn; ab += a * b; aa += a * a; bb += b * b; }
+    return ab / Math.sqrt(aa * bb || 1);
+  };
+  const best = shape => Math.max(...Array.from({ length: 12 }, (_, i) => alike(shape, i)));
+
   return createAudio({
+    minor: best(minor) - best(major), grit: grit / (loudSum || 1),
     duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle,
     brightness: average(30, BANDS).reduce((a, b) => a + b, 0) / frames, punch: kicks.length / duration, fizz: hats.length / duration,
   });
@@ -127,7 +150,7 @@ export async function listen(buffer, onProgress = () => {}) {
 
 /** Everything listen() found out, ready to be asked about. The data is plain numbers, so it can be sent to a worker. */
 export function createAudio(data) {
-  const { duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle, brightness, punch, fizz, forces, rate = RATE } = data;
+  const { duration, frames, bpm, beats, kicks, snares, hats, bass, mid, high, level, tune, drive, flowed, spectrum, needle, brightness, punch, fizz, forces, minor = 0, grit = 0, rate = RATE } = data;
 
   const read = (track, t) => {
     const x = clamp(t * rate, 0, frames - 1), i = Math.floor(x), j = Math.min(frames - 1, i + 1);
@@ -155,7 +178,7 @@ export function createAudio(data) {
   };
 
   return {
-    data, duration, beats, beatIndex, bpm, change, brightness, punch, fizz,
+    data, duration, beats, beatIndex, bpm, change, brightness, punch, fizz, minor, grit,
     kick: thump(kicks, 7, forces), snare: thump(snares, 9), hat: thump(hats, 14), snareCount: countOf(snares),
     tune: t => read(tune, t), drive: t => read(drive, t),
     bass: t => read(bass, t), mid: t => read(mid, t), high: t => read(high, t),
