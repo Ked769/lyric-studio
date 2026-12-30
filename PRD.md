@@ -28,7 +28,7 @@ One web page that runs on a laptop:
 
 **Already working:** all six steps, with 148 letterings and 37 breakdown visuals.
 
-**Built, not yet tested with a real account:** a chat box where Claude makes the changes you ask for.
+**Also built:** a chat box where Claude makes the changes you ask for.
 
 **Still to build:** easy setup, a way to fix single words, and Claude planning the first look of a song.
 

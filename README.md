@@ -78,7 +78,7 @@ separate from claude.ai, and usage is billed to it:
     python -m pip install anthropic
     ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
 
-Restart `server.py` if you set a key. The key stays with the server and never reaches the page.
+On Windows a new key works straight away, elsewhere restart `server.py`. The key stays with the server and never reaches the page.
 Claude gets the title, artist, lyrics, settings and what you type. Never the sound. Everything else in the studio works without it.
 
 ## Tags

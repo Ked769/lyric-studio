@@ -8,6 +8,8 @@ listed in CHANGES, and the page checks every one of them again before doing it.
 What gets sent: the title, artist, lyrics, current settings and the conversation. Never the sound.
 """
 import json
+import os
+import sys
 
 MODEL = "claude-opus-5-6"
 LONGEST = 24  # messages of history. Enough for "no, the other one", cheap enough to forget about
@@ -107,6 +109,21 @@ def build(talk, state, names):
     }
 
 
+def fresh_key():
+    """
+    A key that was saved in the Windows settings after this program started. Programs only get
+    a copy of those settings when they open, and "restart everything" is a bad first experience.
+    """
+    if sys.platform != "win32" or os.environ.get("ANTHROPIC_API_KEY"):
+        return None  # the package finds it on its own
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as settings:
+            return str(winreg.QueryValueEx(settings, "ANTHROPIC_API_KEY")[0]).strip() or None
+    except OSError:
+        return None
+
+
 def ask(talk, state, names):
     """Returns {"reply": ..., "changes": [...]}."""
     request = build(talk, state, names)
@@ -116,7 +133,7 @@ def ask(talk, state, names):
         raise ChatError("The chat needs one more package: python -m pip install anthropic") from None
 
     try:
-        with anthropic.Anthropic(timeout=90, max_retries=1) as client:
+        with anthropic.Anthropic(api_key=fresh_key(), timeout=90, max_retries=1) as client:
             answer = client.beta.messages.create(**request)
     except anthropic.AuthenticationError:
         raise ChatError("Claude didn't accept this computer's sign-in or key. " + SETUP.split(". ", 1)[1]) from None
