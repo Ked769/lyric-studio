@@ -130,6 +130,25 @@ export const SCENES = {
       return clamp(1.12 - d * 4.4) + clamp(1 - d) * (.14 + rays * .5);
     } },
 
+  // three for heavy songs
+  throat: { mark: 'dot', sound: ['lowpass', 90, 1.4, .6],
+    field(c, r, C, R, t) {
+      const dx = (c - C / 2) / R, dy = (r - R / 2) / R, a = Math.atan2(dy, dx), d = Math.hypot(dx, dy) * (1 + noise(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9 + t * .15) * .7);
+      return clamp(d * 1.7) * (.12 + Math.pow(.5 + .5 * Math.sin(Math.log(d + .04) * 7 + t * 1.5), 1.6) * .95);
+    } },
+
+  boil: { mark: 'dot', sound: ['lowpass', 140, 1.2, .8],
+    field(c, r, C, R, t) {
+      const w = noise(c * .05 + t * .2, r * .05) * 3, a = 1 - Math.abs(noise(c * .06 + w, r * .06 - t * .35) * 2 - 1);
+      return .05 + smooth(.55, 1, a) * .95;
+    } },
+
+  veiny: { mark: 'dot', sound: ['lowpass', 110, 1.1, .9],
+    field(c, r, C, R, t) {
+      const w = noise(c * .04, r * .04 + 30) * 2.4, a = 1 - Math.abs(noise(c * .045 + w, r * .045 + w) * 2 - 1), pump = .5 + .5 * Math.sin((c + r) * .09 - t * 2.2);
+      return smooth(.8, .97, a) * (.35 + pump * .65) + .05;
+    } },
+
   fog: { mark: 'dot', sound: ['lowpass', 180, .6, .07],
     field: (c, r, C, R, t) => .06 + smooth(.25, .8, cloud(c * .022, r * .07, t * .16)) * .8 },
 };

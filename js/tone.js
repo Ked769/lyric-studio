@@ -1,71 +1,72 @@
-// The mood of a song. One word that decides nearly everything about how it looks.
+// The mood of a song. It leans on the look, it doesn't dictate it.
 //
-// profile.js used to give every song a bit of everything, and a funeral with confetti in it
-// is still a party. Now a song gets one tone, and the tone says which letterings, colours,
-// moves and backgrounds are even allowed. Shuffle picks again, but only from the same drawer.
+// Every song still gets big letters, colours that change from verse to verse, moving
+// backgrounds and visuals. The mood says which of those come first, which ones would be
+// embarrassing (bubble letters at a funeral), and how hard everything hits.
 import { clamp } from './paint.js';
 import { stemmed } from './words.js';
 
-const set = s => new Set(s.split(' '));
+// likes     letterings that go to the front of the queue
+// clash     kinds of lettering that never show up, see the second column in fonts.js
+// visuals   what plays in the breakdowns and behind the words. null means anything goes
+// scenes    cell backgrounds. null means the song rolls its own
+// cells, behind, veil   how bright the cells are, how often a visual sits behind the words
+//           instead, and how much that one is turned down so you can still read
+// swap      a word that would act too cheerful does this instead
 export const TONES = {
   heavy: {
-    singer: 0.3, label: 'heavy', cast: 6,
-    fonts: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower headline thorn fang static tribal bramble barbedwire hollow stencil tallhat frantic skinny broadside',
-    visuals: 'band soloist faller crowd monolith shards inkblot embers sigil ridges tunnel warp attractor chladni knot tree butterfly',
-    air: 'smoke ash smoke', layouts: 'stack tower big left corner centre hero',
-    acts: 'fall drop shake grow fade vanish crack melt drizzle burn freeze strike glitch shout sink dive squeeze tremble stop burst stretch blow rise climb', swap: { weep: 'drizzle', run: 'shake' },
-    move: { arrive: [0, 4, 6, 7], time: .07, exit: [3, 7], out: .1, pop: .06, beat: 1.1, hit: 1.15, speed: .8, push: .016, fade: 0, light: .75 },
-    size: .95, grain: .1, dark: .62, flood: 0, wordColour: .12, hold: 1.15,
+    label: 'heavy', cast: 9, clash: 'sweet party soft calm',
+    likes: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower thorn fang tribal bramble barbedwire stencil frantic broadside',
+    visuals: 'gullet sinew maw veins rupture bowels clawed monolith shards inkblot sigil tunnel warp attractor chladni knot tree julia ridges blobs corona embers',
+    scenes: 'throat boil veiny flame storm drip pulse', love: 'gullet sinew maw veins rupture bowels clawed',
+    swap: { weep: 'drizzle', run: 'shake', love: 'beat', sparkle: 'shake', bloom: 'grow', sing: 'shout' },
+    move: { arrive: null, time: .1, exit: null, out: .12, pop: .1, beat: 1.15, hit: 1.15, speed: .9, push: .014, fade: 0, cut: 1.3, light: .9 },
+    size: 1, grain: .05, dark: .5, flood: .3, wordColour: .6, cells: .9, behind: .7, veil: .42, hold: 1,
   },
   sad: {
-    singer: 0.3, label: 'sad', cast: 4,
-    fonts: 'longhand faint typed tearstain letterpress hairline opera ink pencil skinny doubled telegram quill wedding feather icicle',
-    visuals: 'walker faller soloist sea willow downpour threadbare harmonograph pendulums currents contours galaxy ridges',
-    air: 'fogbank rain snowing strings motes', layouts: 'centre corner left big centre hero',
-    acts: 'fall fade vanish shrink stretch float wave melt drizzle weep freeze whisper sink drift blow open tremble rise', swap: { love: 'float', beat: 'float', burn: 'fade', crack: 'drift', shout: 'stretch', burst: 'fade', sparkle: 'fade', fly: 'rise', bloom: 'fade', orbit: 'float' },
-    move: { arrive: [7, 8], time: .5, exit: [7], out: .5, pop: 0, beat: .1, hit: .14, speed: .5, push: .007, fade: 1.2, light: .3 },
-    size: .58, grain: .07, dark: .6, flood: 0, wordColour: .1, hold: 2.2,
+    label: 'sad', cast: 8, clash: 'party sweet wild digital',
+    likes: 'longhand typed tearstain letterpress hairline opera ink pencil telegram quill wedding feather icicle',
+    visuals: 'sea willow downpour threadbare harmonograph pendulums currents contours galaxy ridges aurora pond tree inkblot threads orb attractor rose',
+    scenes: 'rain snow fog waves drip wind stars', love: 'sea willow downpour threadbare',
+    swap: { love: 'float', beat: 'float', shout: 'stretch', burst: 'fade', sparkle: 'fade', orbit: 'float', dance: 'swing', spin: 'swing', jump: 'rise' },
+    move: { arrive: [1, 7, 8, 8], time: .26, exit: [0, 1, 7], out: .3, pop: .03, beat: .4, hit: .45, speed: .7, push: .012, fade: .5, cut: 2, light: .7 },
+    size: .88, grain: .03, dark: .45, flood: .06, wordColour: .7, cells: .85, behind: .6, veil: .4, hold: 1.4,
   },
   tender: {
-    singer: 0.34, label: 'tender', cast: 5,
-    fonts: 'longhand typed letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather hairline bigloops pearls vine halo',
-    visuals: 'dancer walker soloist harmonograph rose sunflower currents pond threadbare willow contours pendulums sea',
-    air: 'motes fogbank strings', layouts: 'centre left drift hero corner arc',
-    acts: 'fall fade vanish grow shrink stretch float fly wave melt drizzle weep freeze whisper sink drift blow open rise swing beat bloom orbit love', swap: { burn: 'float', shout: 'grow', sparkle: 'float' },
-    move: { arrive: [7, 8, 1], time: .3, exit: [7, 1], out: .3, pop: .02, beat: .3, hit: .35, speed: .65, push: .009, fade: .7, light: .55 },
-    size: .7, grain: .05, dark: .4, flood: 0, wordColour: .3, hold: 1.7,
+    label: 'tender', cast: 9, clash: 'heavy dark digital',
+    likes: 'longhand letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather bigloops pearls vine halo',
+    visuals: 'harmonograph rose sunflower currents pond threadbare willow contours pendulums sea galaxy orb pebbles aurora threads butterfly',
+    scenes: 'bloom sheen waves sun wind stars fog', love: 'rose sunflower pond sea',
+    swap: { shout: 'grow' },
+    move: { arrive: [1, 2, 7, 8, 6], time: .2, exit: [0, 1, 7], out: .24, pop: .05, beat: .5, hit: .55, speed: .8, push: .012, fade: .3, cut: 1.8, light: .8 },
+    size: .92, grain: .02, dark: .38, flood: .15, wordColour: .85, cells: .75, behind: .55, veil: .5, hold: 1.25,
   },
   dreamy: {
-    singer: 0.24, label: 'dreamy', cast: 5,
-    fonts: 'halo stretched hairline faint constellation outline hollow doubled mercury rings sculpture deco wireframe feather longhand neon',
-    visuals: 'faller dancer aurora galaxy butterfly currents attractor pond orb hypercube blobs carpet harmonograph',
-    air: 'aurora motes smoke', layouts: 'centre drift hero left arc wave big',
-    acts: 'fall fade vanish grow shrink stretch float fly wave melt drizzle weep freeze whisper sink drift blow open rise spin orbit sparkle mirror', swap: { love: 'float', beat: 'float', shout: 'stretch', burst: 'open' },
-    move: { arrive: [7, 8, 1], time: .3, exit: [7, 0], out: .3, pop: .02, beat: .4, hit: .5, speed: .75, push: .012, fade: .6, light: .6 },
-    size: .78, grain: .04, dark: .45, flood: 0, wordColour: .35, hold: 1.5,
+    label: 'dreamy', cast: 9, clash: 'heavy retro',
+    likes: 'halo stretched hairline constellation outline hollow doubled mercury rings sculpture deco wireframe feather neon',
+    visuals: 'aurora galaxy butterfly currents attractor pond orb hypercube blobs carpet harmonograph julia orbitals threads contours glass sea',
+    scenes: 'stars fog sheen waves bloom idle snow', love: 'aurora galaxy orb',
+    swap: { shout: 'stretch' },
+    move: { arrive: [1, 2, 5, 7, 8], time: .22, exit: [0, 1, 3, 7], out: .24, pop: .05, beat: .6, hit: .65, speed: .85, push: .014, fade: .3, cut: 1.8, light: .85 },
+    size: .94, grain: .02, dark: .42, flood: .12, wordColour: .85, cells: .75, behind: .55, veil: .5, hold: 1.2,
   },
   bold: {
-    singer: 0.26, label: 'bold', cast: 6,
-    fonts: 'slab poster tower headline broadside octagon stencil twotone shadowbox western marker italic woodtype fatbrush misprint pixel longshadow hatched ruin iron letterpress',
-    visuals: 'band soloist crowd ridges tunnel moire city hilbert truchet warp corona contours supershape threads knot chladni automaton',
-    air: '', layouts: 'stack big echo left tower tilt hero crawl corner centre',
-    acts: null, swap: { love: 'beat', sing: 'wave' },
-    move: { arrive: null, time: .11, exit: null, out: .13, pop: .08, beat: .8, hit: .85, speed: .9, push: .012, fade: 0, light: .9 },
-    size: 1, grain: .05, dark: .42, flood: .3, wordColour: .45, hold: 1.1,
+    label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched', visuals: null, scenes: null, love: '', swap: {},
+    move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
+    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, hold: 1,
   },
-  party: { // the way everything used to look
-    singer: 0.16, label: 'party', cast: 10, fonts: null, visuals: null, air: '', layouts: null, acts: null, swap: {},
-    move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, light: .9 },
-    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, hold: 1,
+  party: {
+    label: 'party', cast: 10, clash: '', likes: '', visuals: null, scenes: null, love: '', swap: {},
+    move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
+    size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, hold: 1,
   },
 };
-for (const t of Object.values(TONES)) {
-  for (const k of ['fonts', 'visuals', 'layouts', 'air']) t[k] = t[k] ? t[k].split(' ') : t[k] === '' ? [] : null;
-  if (t.acts) t.acts = set(t.acts);
-}
+for (const t of Object.values(TONES)) for (const k of ['likes', 'clash', 'love', 'visuals', 'scenes']) t[k] = t[k] === null ? null : t[k].split(' ').filter(Boolean);
 
-/** What a word does in this tone: its own act, a quieter one, or nothing at all. */
-export const actFor = (tone, act) => { const a = tone.swap[act] || act; return !tone.acts || tone.acts.has(a) ? a : null; };
+/** What a word does in this mood: its own act, or a better behaved one. */
+export const actFor = (tone, act) => tone.swap[act] || act;
+/** Would this lettering look silly in this mood? */
+export const clashes = (tone, moods) => moods.some(m => tone.clash.includes(m));
 
 // Words that give the mood away. Everyday words are left out on purpose.
 const WORDS = {

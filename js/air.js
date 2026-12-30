@@ -1,4 +1,4 @@
-// Quiet backgrounds and slow breakdowns, for songs that shouldn't sparkle.
+// Slow visuals, for songs that shouldn't sparkle.
 //
 // Same deal as maths.js: (ctx, W, H, f), and only f decides the picture. These avoid hard
 // little squares and quick changes. Light comes and goes, things fall, nothing bounces.
@@ -6,7 +6,7 @@ import { clamp, fract, hash, lerp, mix, noise, TAU, toRgb } from './paint.js';
 
 const small = new Map();
 /** Paint a tiny picture and blow it up, so it comes out as soft as fog. at(x, y) gives 0..1 and 0..1 between two colours. */
-function soft(ctx, W, H, f, one, two, at, cols = 72) {
+export function soft(ctx, W, H, f, one, two, at, cols = 72) {
   const rows = Math.max(8, Math.round(cols * H / W)), key = `${cols}x${rows}`;
   if (!small.has(key)) { const c = new OffscreenCanvas(cols, rows), x = c.getContext('2d', { willReadFrequently: true }); small.set(key, [c, x, x.createImageData(cols, rows)]); }
   const [canvas, x, image] = small.get(key), bg = toRgb(f.pal.bg), a = toRgb(one), b = toRgb(two);
@@ -46,7 +46,7 @@ const falling = (count, size, speed, sway, up = 1) => (ctx, W, H, f) => {
   });
   ctx.globalAlpha = 1;
 };
-const ash = falling(130, .0032, .035, .02), motes = falling(70, .0035, .012, .05, -1), snowing = falling(170, .004, .045, .03);
+const ash = falling(130, .0032, .035, .02), motes = falling(70, .0035, .012, .05, -1);
 
 /** Thin rain, and the ground it lands on. */
 function rain(ctx, W, H, f) {
@@ -155,9 +155,7 @@ function aurora(ctx, W, H, f) {
 }
 const over = (a, b) => (ctx, W, H, f) => { a(ctx, W, H, f); b(ctx, W, H, f); };
 
-// behind the words
-export const AIR = { smoke, fogbank, ash: over(smoke, ash), snowing: over(fogbank, snowing), motes: over(fogbank, motes), rain, aurora, strings };
-// for the breakdowns, with how lively they are
+// with how lively they are
 export const SLOW = {
   sea: [sea, .1], willow: [willow, .15], downpour: [rain, .3], threadbare: [strings, .25], embers: [over(smoke, ash), .4],
   monolith: [monolith, .85], shards: [shards, .75], inkblot: [inkblot, .5], aurora: [aurora, .2],

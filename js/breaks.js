@@ -5,7 +5,7 @@
 // function, put it in the list at the bottom, and use it from the lyrics with {itsname}.
 import { BANDS } from './audio.js';
 import { SLOW } from './air.js';
-import { PEOPLE } from './figures.js';
+import { GUTS } from './guts.js';
 import { MATHS } from './maths.js';
 import { thorn } from './bones.js';
 import { clamp, easeOut, fract, hash, lerp, mix, noise, TAU } from './paint.js';
@@ -141,4 +141,4 @@ function orb(ctx, W, H, { t, flow, audio, pal }) {
 }
 
 // how lively each one is: 0 for the quiet bits, 1 for the drop
-export const BREAKS = { tunnel: [tunnel, .95], ridges: [ridges, .45], sigil: [sigil, .7], moire: [moire, .85], orb: [orb, .4], ...MATHS, ...SLOW, ...PEOPLE };
+export const BREAKS = { tunnel: [tunnel, .95], ridges: [ridges, .45], sigil: [sigil, .7], moire: [moire, .85], orb: [orb, .4], ...MATHS, ...SLOW, ...GUTS };

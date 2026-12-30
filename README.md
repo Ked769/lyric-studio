@@ -54,15 +54,17 @@ whole song still decides the lettering, colours and visuals.
 ## The look
 
 Every song gets a mood first: heavy, sad, tender, dreamy, bold or party. It's worked out from
-the words, the title, the key, and how loud and distorted it is. The mood decides which
-letterings, colours, movements, backgrounds and visuals are even allowed, so a sad song can't
-end up with confetti. Wrong guess? Pick another one under "mood".
+the words, the title, the key, and how loud and distorted it is. The mood leans on the look: which
+letterings and colours come first, what moves behind the words, how hard things hit. Heavy songs
+get throats, teeth and veins, sad ones get rain and open water, and neither gets bubble letters.
+Wrong guess? Pick another one under "mood".
 
 "Shuffle" rolls again within the mood, "undo" goes back. "All letterings" lets you pick them
 yourself. Words with a meaning act it out: fall falls over, broken cracks, fire throws sparks.
 
-Some words also bring their own way into the next line. War drops bombs, break shatters the
-screen, drown floods it, fire burns through, doors open. They're kept well apart on purpose.
+Some words also change what's behind them, right as they're sung. War drops bombs, break
+shatters the background, drown floods it, fire burns through. They're kept well apart on
+purpose, and "word transitions" turns them off.
 
 You can overrule any line by writing a tag in the lyrics:
 
@@ -70,8 +72,7 @@ You can overrule any line by writing a tag in the lyrics:
     [00:15.00]                          empty line: the singing stops here
     [00:16.20] {thorn} a line           a lettering, any name from "all letterings"
     [00:16.20] {stairs} a line          a layout
-    [00:16.20] {bombs} a line            how to get to the next line
-    [00:16.20] {singer} a line           show the singer
+    [00:16.20] {bombs} a line           a transition, on its first word
     [00:16.20] {snow} a line            a background, any name from js/scenes.js
     [00:40.00] {galaxy}                 a breakdown visual, starting right here
 
@@ -79,10 +80,11 @@ Layouts: stack big echo centre drift left tower stairs tilt arc wave hero ring c
 
 Breakdowns: tunnel ridges sigil moire orb harmonograph rose sunflower currents attractor butterfly tree hilbert truchet glass blobs contours julia automaton chladni pond knot hypercube warp galaxy supershape threads chaos kaleidoscope city corona hive pebbles pendulums carpet clockwork orbitals
 
-Quiet ones and people: monolith shards inkblot embers sea willow downpour threadbare aurora
-band soloist crowd walker faller dancer
+Slow ones: monolith shards inkblot embers sea willow downpour threadbare aurora
 
-Ways to the next line: bombs shatter flood burn drop doors eyelids melt slash bolt bleed
+Heavy ones: gullet sinew maw veins rupture bowels clawed
+
+Transitions: bombs shatter flood burn drop doors eyelids melt slash bolt bleed
 scatter whip clock rise eclipse
 
 Four seconds without singing turns into a breakdown on its own. Long ones get cut where the
@@ -119,11 +121,11 @@ off, so somebody should have a hand on the arrow keys.
 | `js/pens.js`, `js/glyphs.js` | the ways of building a letter, and the raw shapes |
 | `js/meaning.js` | what words mean and how they move |
 | `js/maths.js`, `js/breaks.js` | breakdown visuals |
-| `js/tone.js` | the moods: what each one allows, and the words that give a mood away |
+| `js/tone.js` | the moods: what each one prefers, and the words that give a mood away |
 | `js/profile.js` | how a song picks its look within its mood |
 | `js/cuts.js` | transitions, and which words call for them |
-| `js/figures.js` | the people |
-| `js/air.js` | quiet backgrounds and slow visuals |
+| `js/guts.js` | visuals for heavy songs |
+| `js/air.js` | slow visuals for quiet ones |
 | `js/layout.js` | where words go |
 | `js/film.js` | what one frame looks like |
 | `js/lyrics.js` | lyrics in, timeline out |

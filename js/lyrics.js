@@ -8,6 +8,7 @@
 //   [00:16.20] {snow} more words     force a background scene
 //   [00:16.20] {ring} more words     force a layout
 //   [00:40.00] {tunnel}              force a breakdown visual from here
+//   [00:16.20] {bombs} more words    force a transition
 //
 // Word timings like <00:12.90> are used as they are when a file has them.
 import { lookup } from './words.js';
@@ -16,8 +17,8 @@ import { STYLES } from './fonts.js';
 import { BREAKS } from './breaks.js';
 import { meaningOf } from './meaning.js';
 import { LAYOUTS } from './profile.js';
-import { cutFor, CUTS, MILD } from './cuts.js';
-import { actFor, TONES } from './tone.js';
+import { BIG, cutFor, CUTS, MILD } from './cuts.js';
+import { actFor, clashes, TONES } from './tone.js';
 import { alignWords, captionLag, findOffset, introShift, matchHeard, paceOf, USUAL, weightOf } from './voice.js';
 import { clamp, hash, pick, seedOf } from './paint.js';
 
@@ -167,10 +168,19 @@ function cutAtChanges(audio, start, end, hold = 1) {
   return [...cuts, end];
 }
 
-export function buildTimeline({ lines, tagged }, audio, profile, { only = null } = {}) {
+export function buildTimeline({ lines, tagged }, audio, profile, { only = null, cuts = true } = {}) {
   const show = [], tone = TONES[profile.tone] || TONES.party, { duration } = audio, seen = new Map(), usedVisuals = [];
   const cast = (only?.length ? only : profile.cast).filter(n => STYLES[n]);
   let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
+
+  let lastCut = -99, recent = [];
+  const spread = { heavy: 12, sad: 18, tender: 18, dreamy: 16 }[profile.tone] || 13;
+  const big = lines.flatMap(l => l.words).filter(w => BIG.has(cutFor(w.text))).map(w => w.start), bigSoon = t => big.some(b => b > t && b < t + spread);
+  /** Somewhere new, that isn't where we are. */
+  const freshScene = (n, not) => {
+    const dice = hash(profile.seed & 0xffff, n + 900);
+    return { scene: pick(profile.scenes.filter(s => s !== not), Math.floor(dice * 97)), visual: dice > 1 - tone.behind ? pick(profile.visualsFor(tone === TONES.heavy ? .65 : .35).slice(0, 9), Math.floor(dice * 997)) : null };
+  };
 
   const addBreak = (start, end) => {
     // A {tunnel} written inside the gap starts a new part exactly there
@@ -211,7 +221,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
     const acted = words.map((w, n) => {
       const meaning = meaningOf(w.text);
       if (!meaning) return w;
-      const fits = meaning.letters.filter(l => STYLES[l] && l !== style && (!tone.fonts || tone.fonts.includes(l))), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
+      const fits = meaning.letters.filter(l => STYLES[l] && l !== style && !clashes(tone, STYLES[l].moods)), own = !only?.length && special < 2 && fits.length && hash(seed & 0xffff, n + 70) > .3;
       if (own) special++;
       return { ...w, act: actFor(tone, meaning.act), style: own ? pick(fits, profile.seed + n) : null };
     });
@@ -221,37 +231,28 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
     const known = words.map(w => lookup(w.text.replace(/[^\p{L}]/gu, ''))).filter(Boolean).at(-1);
     const wanted = line.tags.find(t => Object.hasOwn(SCENES, t));
     if (wanted) { scene = { scene: wanted }; sceneAge = 0; }
-    else if (tone.air.length) { // serious songs breathe, they don't change wallpaper every line
-      const calls = known && { rain: 'rain', storm: 'rain', drip: tone === TONES.heavy ? 'smoke' : 'rain', snow: 'snowing', stars: 'motes', flame: 'ash', fog: 'smoke', waves: 'strings' }[known.scene];
-      if (calls) { scene = { scene: 'fog', air: calls, color: known.color }; sceneAge = 0; }
-      else if (!scene || ++sceneAge > 4) { scene = { scene: 'fog', air: pick(tone.air, Math.floor(hash(profile.seed & 0xffff, i + 900) * 97)) }; sceneAge = 0; }
-    }
     else if (known) { scene = known; sceneAge = 0; }
-    else if (!scene || ++sceneAge > 2) {
-      const dice = hash(profile.seed & 0xffff, i + 900);
-      scene = { scene: pick(profile.scenes, Math.floor(dice * 97)), visual: dice > .5 ? pick(profile.visualsFor(.35).slice(0, 9), Math.floor(dice * 997)) : null };
-      sceneAge = 0;
+    else if (!scene || ++sceneAge > 2) { scene = freshScene(i); sceneAge = 0; }
+
+    // Some words are worth a transition, right as they're sung. Not too many: it's the surprise
+    // that makes them work, so there's always a good while between two.
+    const wish = line.tags.find(t => CUTS[t]);
+    let cut = null;
+    if (cuts) for (const w of words) {
+      const own = cutFor(w.text), name = wish || own && (MILD[profile.tone]?.[own] || own);
+      if (!name || (!wish && (w.start - lastCut < spread || recent.includes(name) || !BIG.has(name) && bigSoon(w.start)))) continue;
+      // the new place has to suit letters picked for the old one: dark stays dark, paper stays paper
+      const paper = n => !!profile.palettes[n % profile.palettes.length].paper;
+      let to = stanza + 1;
+      while (paper(to) !== paper(stanza)) to++;
+      cut = { name, from: w.start, to: { ...freshScene(i + 500, scene.scene), stanza: to } };
+      lastCut = w.start; recent = [...recent, name].slice(-3); // the same trick twice in a row isn't a trick any more
+      break;
     }
-    // Now and then we see who's singing. The same lines every time, so it feels like a shot, not a glitch
-    const person = line.tags.includes('singer') || (words.length < 9 && !wanted && hash(seed & 0xffff, 55) < tone.singer);
-    show.push({ kind: 'line', person, wish: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    show.push({ kind: 'line', cut, start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    if (cut) { const { stanza: to, ...place } = cut.to; stanza = to; scene = place; sceneAge = 0; } // and that's where we are now
     free = end;
   });
   if (duration - free > GAP) addBreak(free, duration);
-
-  // Some words are worth a proper transition into whatever comes next. Not too many: it's
-  // the surprise that makes them work, so there's always a good while between two.
-  let last = -99, recent = [];
-  const spread = { heavy: 9, bold: 11, party: 12, sad: 16, tender: 18, dreamy: 14 }[profile.tone] || 12;
-  show.forEach((item, i) => {
-    const next = show[i + 1];
-    if (item.kind !== 'line' || !next || next.start - item.end > 2.5) return;
-    let word = null, cut = item.wish;
-    for (const w of item.words) { const c = cutFor(w.text), mine = c && (MILD[profile.tone]?.[c] || c); if (mine && !cut && !recent.includes(mine)) { cut = mine; word = w; } }
-    if (!cut || (!item.wish && next.start - last < spread)) return;
-    last = next.start;
-    recent = [...recent, cut].slice(-3); // the same trick twice in a row isn't a trick any more
-    next.cut = { name: cut, from: Math.max(next.start - 1.5, (word || item.words.at(-1)).start + .12) };
-  });
   return show;
 }
