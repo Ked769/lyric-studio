@@ -22,6 +22,15 @@ Your song is never uploaded. Only its title is sent, when you look for lyrics.
 
 Something broken? [Open an issue](https://github.com/Ked769/lyric-studio/issues) and say which browser and what you did.
 
+## How it's made, and what's planned
+
+The code so far was written by Claude (Claude Code). The idea, the design direction and the testing on real songs are mine.
+
+Planned next, to be written by hand:
+
+- [ ] fixing the timing of a single word by dragging it
+- [ ] automated tests, starting with the lyrics, the sections and the MP4 writer
+
 ## The full version
 
 Paste a link, get a lyric video. The lettering and visuals are all drawn by code. AI listens for when each

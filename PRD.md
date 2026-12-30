@@ -30,7 +30,7 @@ One web page that runs on a laptop:
 
 **Also built:** a section editor, the original video as a background, smaller files, and a chat box where Claude makes the changes you ask for.
 
-**Still to build:** easy setup, and a way to fix single words.
+**Still to build:** easy setup. Planned to be written by hand: a way to fix single words, and automated tests.
 
 ## Out of scope
 
