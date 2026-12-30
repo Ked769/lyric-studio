@@ -32,6 +32,12 @@ async function encodeAudio(buffer, from, to, fail) {
   for (let at = start; at < end; at += STEP) {
     const n = Math.min(STEP, end - at), data = new Float32Array(n * channels);
     sides.forEach((s, c) => data.set(s.subarray(at, at + n), c * n));
+    // a part cut out of the middle would start and stop with a click
+    const soft = Math.round(rate * .03);
+    for (let c = 0; c < channels; c++) for (let i = 0; i < n; i++) {
+      const edge = Math.min(start ? at + i - start : soft, end < buffer.length ? end - at - i : soft);
+      if (edge < soft) data[c * n + i] *= edge / soft;
+    }
     const block = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: n, numberOfChannels: channels, timestamp: Math.round((at - start) / rate * 1e6), data });
     encoder.encode(block);
     block.close();
@@ -49,7 +55,8 @@ const crew = () => Math.min(6, Math.max(1, Math.floor((navigator.hardwareConcurr
 export async function renderVideo({ film, buffer, shape = 'wide', fps = 30, quality = 'best', footage = null, from = 0, to = buffer.duration, onProgress = () => {}, signal, workers = crew() }) {
   if (!('VideoEncoder' in window)) throw new Error('This browser can\'t encode video. Use Chrome or Edge.');
   signal?.throwIfAborted();
-  if (film.usesFootage && !footage) throw new Error('Some sections use the original video, so get the video first.');
+  const filmed = film.items.some((q, i) => q.video && q.start < to && (film.items[i + 1]?.start ?? Infinity) > from);
+  if (filmed && !footage) throw new Error('This uses the original video, so get the video first. It\'s under "sections", at the background.');
   const { codec, rate, piece, smooth, scale = 1 } = SIZES[quality], [width, height] = SHAPES[shape].map(n => Math.round(n * scale / 2) * 2);
   // The cell backgrounds are all hard edges, which is the worst case for video. Hence the big bitrate.
   const settings = { codec, width, height, framerate: fps, bitrate: rate * (fps > 30 ? 1.5 : 1), ...codec.startsWith('avc1') && { avc: { format: 'avc' } } };
@@ -88,7 +95,7 @@ export async function renderVideo({ film, buffer, shape = 'wide', fps = 30, qual
           data.picture.close();
           if (++finished === pieces.length) resolve(); else more();
         };
-        worker.postMessage({ recipe: { ...film.recipe, smooth }, footage: film.usesFootage ? footage : null, encoder, width, height, fps, from });
+        worker.postMessage({ recipe: { ...film.recipe, smooth }, footage: filmed ? footage : null, encoder, width, height, fps, from });
         more();
       };
       for (let i = Math.min(workers, pieces.length); i > 0; i--) hire();

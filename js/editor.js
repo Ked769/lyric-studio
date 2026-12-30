@@ -18,7 +18,7 @@ import { clamp } from './paint.js';
 
 const $ = id => document.getElementById(id);
 const time = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-const readTime = text => { const m = text.trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
+export const readTime = text => { const m = text.trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? Number(m[1] || 0) * 60 + Number(m[2]) : null; };
 const family = name => name.replace(/\s*\d+$/, '').toLowerCase(); // "Chorus 2" and "Chorus 1" are the same kind of part
 const group = (label, names, kind) => { const g = document.createElement('optgroup'); g.label = label; g.append(...names.map(n => new Option(n, `${kind}:${n}`))); return g; };
 

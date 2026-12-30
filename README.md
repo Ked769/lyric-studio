@@ -100,7 +100,8 @@ before you publish it.
 
 ## File size
 
-Under "export":
+Under "export" you can render a part of the song by giving a from and a to, like 1:33 and 2:10. "Here" takes
+the time from where the song is now. Leave them empty for the whole song. Then pick the kind of file:
 
 | file | picture | about, per minute | plays on |
 | --- | --- | --- | --- |

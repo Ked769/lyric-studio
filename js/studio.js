@@ -4,7 +4,7 @@ import { apply, describe, NAMES } from './chat.js';
 import { DEMO, makeDemoSong } from './demo.js';
 import { createFilm } from './film.js';
 import { focusOn, RANGES } from './focus.js';
-import { setUpEditor } from './editor.js';
+import { readTime, setUpEditor } from './editor.js';
 import { readMp4 } from './footage.js';
 import { drawWord, measure, STYLES } from './letters.js';
 import { goLive, listInputs } from './live.js';
@@ -51,6 +51,7 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [],
   at = 0;
   song = null;
   dropFootage();
+  $('from').value = $('to').value = ''; $('whole').hidden = true;
   past = []; future = []; editor.reset();
   say('listening to the song…');
   const audio = await listen(buffer, p => say(`listening to the song… ${Math.round(p * 100)}%`));
@@ -555,10 +556,24 @@ $('quality').append(...Object.entries(SIZES).map(([name, s]) => new Option(s.lab
 $('quality').value = SIZES[localStorage.getItem('quality')] ? localStorage.getItem('quality') : 'small';
 $('quality').onchange = () => { localStorage.setItem('quality', $('quality').value); guessSize(); };
 $('fps').onchange = guessSize;
+// What to render: everything, or from one time to another
+const clock = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
+function stretch() {
+  const all = song.buffer.duration, a = $('from').value.trim(), b = $('to').value.trim(), from = a ? readTime(a) : 0, to = b ? readTime(b) : all;
+  const wrong = [from === null || from >= all, to === null || (from !== null && to - from < .5)];
+  $('from').classList.toggle('bad', wrong[0]); $('to').classList.toggle('bad', wrong[1]);
+  return { from: from ?? 0, to: Math.min(to ?? all, all), part: !!(a || b), wrong: wrong.some(Boolean) };
+}
+function stretched() { $('whole').hidden = !$('from').value.trim() && !$('to').value.trim(); guessSize(); if (song) { drawTrackBase(); drawTrack(); } }
+$('from').oninput = $('to').oninput = stretched;
+$('fromnow').onclick = () => { if (song) { $('from').value = clock(now()); stretched(); } };
+$('tonow').onclick = () => { if (song) { $('to').value = clock(now()); stretched(); } };
+$('whole').onclick = () => { $('from').value = $('to').value = ''; stretched(); };
 function guessSize() {
   if (!song) return;
-  const { rate, scale = 1 } = SIZES[$('quality').value], [w, h] = SHAPES[$('shape').value].map(n => Math.round(n * scale)), mb = song.buffer.duration * (rate * ($('fps').value > 30 ? 1.5 : 1) * .8 + 160e3) / 8e6;
-  $('guess').textContent = `${w}×${h}, around ${Math.max(1, Math.round(mb / 5) * 5)} MB. ` + { small: 'Good for YouTube, Discord and newer phones. WhatsApp and older iPhones may not play it.', anywhere: 'Plays on everything, a bit softer.', best: 'Plays on everything and keeps the film grain.' }[$('quality').value];
+  const { rate, scale = 1 } = SIZES[$('quality').value], [w, h] = SHAPES[$('shape').value].map(n => Math.round(n * scale)), { from, to, wrong } = stretch(), mb = (to - from) * (rate * ($('fps').value > 30 ? 1.5 : 1) * .8 + 160e3) / 8e6;
+  if (wrong) return void ($('guess').textContent = 'Those times don\'t work. Write them like 1:33 or 1:33.5, with "to" after "from".');
+  $('guess').textContent = `${Math.round(to - from)} seconds, ${w}×${h}, around ${mb < 10 ? Math.max(1, Math.round(mb)) : Math.round(mb / 5) * 5} MB. ` + { small: 'Good for YouTube, Discord and newer phones. WhatsApp and older iPhones may not play it.', anywhere: 'Plays on everything, a bit softer.', best: 'Plays on everything and keeps the film grain.' }[$('quality').value];
 }
 
 addEventListener('keydown', e => {
@@ -591,6 +606,11 @@ function drawTrackBase() {
   for (let i = 0; i < w; i += 3 * dpr) {
     const loud = song.audio.level(i / w * duration) * h * .4;
     ctx.fillRect(i, h / 2 - loud, 2 * dpr, loud * 2 + 1);
+  }
+  const { from, to, part, wrong } = stretch();
+  if (part && !wrong) { // only this bit gets rendered
+    ctx.fillStyle = 'rgb(10 10 10 / .72)';
+    ctx.fillRect(0, 0, x(from), h); ctx.fillRect(x(to), 0, w, h);
   }
 }
 function drawTrack() {
@@ -673,6 +693,8 @@ listInputs();
 
 $('render').onclick = async () => {
   if (rendering) return rendering.abort();
+  const { from, to, part, wrong } = stretch();
+  if (wrong) return guessSize();
   stop();
   endTapping();
   rendering = new AbortController();
@@ -682,16 +704,16 @@ $('render').onclick = async () => {
   const began = performance.now();
   try {
     const blob = await renderVideo({
-      film, buffer: song.buffer, shape: $('shape').value, fps: Number($('fps').value), quality: $('quality').value, footage: footage && { blob: footage.blob, info: footage.info }, signal: rendering.signal,
+      film, buffer: song.buffer, from, to, shape: $('shape').value, fps: Number($('fps').value), quality: $('quality').value, footage: footage && { blob: footage.blob, info: footage.info }, signal: rendering.signal,
       onProgress(p, canvas) {
         if (canvas) stageCtx.drawImage(canvas, 0, 0, stage.width, stage.height);
         const left = p > .03 ? (performance.now() - began) / 1000 * (1 / p - 1) : null;
         say(`rendering ${Math.round(p * 100)}%${left === null ? '' : `, about ${time(left)} left`}`);
       },
     });
-    const name = [$('artist').value, $('title').value].filter(Boolean).join(' - ') || 'lyric video';
+    const name = [$('artist').value, $('title').value].filter(Boolean).join(' - ') || 'lyric video', fileName = part ? `${name} ${[from, to].map(t => `${Math.floor(t / 60)}m${String(Math.round(t % 60)).padStart(2, '0')}`).join('-')}` : name;
     say('saving…');
-    const res = await fetch(`/api/render?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob });
+    const res = await fetch(`/api/render?name=${encodeURIComponent(fileName)}`, { method: 'POST', body: blob });
     const { file, error } = await res.json();
     if (error) throw new Error(error);
     const video = Object.assign(document.createElement('video'), { controls: true, src: URL.createObjectURL(blob) });

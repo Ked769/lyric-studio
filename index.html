@@ -143,6 +143,11 @@
     </div>
 
     <div class="panel" data-panel="export" role="tabpanel" hidden>
+      <div class="row" id="stretch">
+        <label for="from">from</label><input id="from" size="6" placeholder="0:00" autocomplete="off"><button id="fromnow" title="Start where the song is now">here</button>
+        <label for="to">to</label><input id="to" size="6" placeholder="the end" autocomplete="off"><button id="tonow" title="Stop where the song is now">here</button>
+        <button id="whole" hidden>whole song</button>
+      </div>
       <div class="pairs">
         <label for="shape">shape</label>
         <select id="shape">
