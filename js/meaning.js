@@ -126,7 +126,7 @@ const THEMES = [
   ['thunder lightning strike shock energy gun shot bullet', 'strike', 'lightning thorn', 'wild heavy'],
   ['computer code machine robot error phone screen digital wrong fake lie system television tv internet', 'glitch', 'binary circuit static sliced', 'digital'],
   ['whisper softly secretly gentle sleep dream night bed quietly pillow tired lullaby', 'whisper', 'pencil wedding halo constellation', 'calm soft'],
-  ['shout scream loud louder yell roar rage angry hate kill fuck damn', 'shout', 'frantic fang bulldozer', 'wild heavy dark'],
+  ['shout scream loud louder yell roar rage angry hate kill fuck damn', 'shout', 'frantic skyscraper bulldozer', 'wild heavy dark'],
   ['change flip other different backwards reverse again back return', 'flip', 'hypercube origami', 'retro'],
   ['mirror reflection upside-down image', 'mirror', 'facets hypercube', 'dark'],
   ['upside down underneath under below', 'dive', 'facets lowwaist', 'dark'],

@@ -38,7 +38,7 @@ function palette(hue, scheme, strength, paper, n) {
 //   hues, bg [lightness, strength], a / b / c [lightness, strength, how far from the hue]
 //   A hue can be a pair, then b takes the second one. No greens in heavy: dark green looks ill, not evil.
 const DRAWERS = {
-  heavy: { hues: [[25, 230], [300, 45], [262, 20], [42, 300], [350, 75], [236, 28], [280, 350], [20, 60]], bg: [.12, .05], fg: [.94, .025, 80], a: [.58, .21, 0], b: [.76, .13, 0], c: [.38, .14, -8] },
+  heavy: { hues: [[25, 230], [300, 45], [262, 20], [42, 300], [350, 75], [236, 28], [280, 350], [20, 60]], bg: [.12, .05], fg: [.94, .025, 80], a: [.58, .21, 0], b: [.63, .16, 0], c: [.38, .14, -8] },
   sad: { hues: [250, 285, 215, 335, 190, 265, 40], bg: [.17, .05], fg: [.94, .02, 80], a: [.74, .105, 0], b: [.8, .085, 150], c: [.54, .1, -30] },
   tender: { hues: [30, 350, 75, 145, 15, 310], bg: [.2, .05], fg: [.965, .025, 80], a: [.78, .13, 0], b: [.84, .11, 55], c: [.66, .11, -70] },
   dreamy: { hues: [285, 320, 200, 255, 170, 345], bg: [.165, .075], fg: [.965, .02, 300], a: [.76, .14, 0], b: [.84, .11, -75], c: [.62, .15, 45] },
@@ -78,10 +78,10 @@ export function profileOf(audio, lines, title = '', shuffle = 0, want = 'auto', 
 
   // The cast: suits the mood, plus some luck, and never too many built the same way
   const used = {}, cast = [];
-  const ranked = Object.entries(STYLES).map(([name, s], i) => [name, s.kind, s.moods.reduce((sum, m) => sum + moods[m], 0) / Math.sqrt(s.moods.length) + roll(i + 100) * 1.5 + (tone.likes.includes(name) ? .9 : 0)]).sort((x, y) => y[2] - x[2]);
+  const ranked = Object.entries(STYLES).map(([name, s], i) => [name, s.family || s.kind, s.moods.reduce((sum, m) => sum + moods[m], 0) / Math.sqrt(s.moods.length) + roll(i + 100) * 1.5 + (tone.likes.includes(name) ? .9 : 0) + (s.family === 'shadow' ? .8 : 0)]).sort((x, y) => y[2] - x[2]);
   for (const [font, kind] of ranked) {
     if (clashes(tone, STYLES[font].moods)) continue;
-    if ((used[kind] || 0) >= 2 || cast.length >= tone.cast) continue;
+    if ((used[kind] || 0) >= (kind === 'shadow' ? 3 : 2) || cast.length >= tone.cast) continue;
     used[kind] = (used[kind] || 0) + 1;
     cast.push(font);
   }

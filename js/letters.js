@@ -40,6 +40,7 @@ export function drawWord(ctx, style, text, x, y, height, look) {
   ctx.scale(height, height * stretch);
   if (isDrawn(text)) {
     const letters = [...text], late = Math.min(.022, .1 / letters.length);
+    for (let pass = 0; pass < (s.passes || 1); pass++) { // shadows first, when a style has long ones
     let at = 0;
     letters.forEach((ch, index) => {
       const grow = clamp((age - index * late) / .17), w = s.width(ch);
@@ -47,11 +48,12 @@ export function drawWord(ctx, style, text, x, y, height, look) {
         ctx.save();
         ctx.translate(at, 0);
         if (act) { ctx.translate(w / 2, .5); act(ctx, index, letters.length, w); ctx.translate(-w / 2, -.5); }
-        s.draw(ctx, ch, { ...look, grow, index });
+        s.draw(ctx, ch, { ...look, grow, index, pass: s.passes > 1 ? pass : undefined });
         ctx.restore();
       }
       at += w + s.gap;
     });
+    }
   } else {
     if (act) { const w = measure(style, text); ctx.translate(w / 2, .5); act(ctx, 0, 1, w); ctx.translate(-w / 2, -.5); }
     ctx.scale(.011, .011);

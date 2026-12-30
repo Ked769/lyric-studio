@@ -18,7 +18,7 @@ import { stemmed } from './words.js';
 export const TONES = {
   heavy: {
     label: 'heavy', cast: 9, clash: 'sweet party soft calm',
-    likes: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower thorn fang tribal bramble barbedwire stencil frantic broadside',
+    likes: 'gravestone cathedral razor ruin iron scratched blackletter scythe katana carved tower thorn tribal bramble barbedwire stencil frantic broadside longshadow skyscraper monument footlight duskfall courtroom',
     visuals: 'gullet sinew maw veins rupture bowels clawed monolith shards inkblot sigil tunnel warp attractor chladni knot tree julia ridges blobs corona embers',
     scenes: 'throat boil veiny flame storm drip pulse', love: 'gullet sinew maw veins rupture bowels clawed',
     swap: { weep: 'drizzle', run: 'shake', love: 'beat', sparkle: 'shake', bloom: 'grow', sing: 'shout' },
@@ -27,7 +27,7 @@ export const TONES = {
   },
   sad: {
     label: 'sad', cast: 8, clash: 'party sweet wild digital',
-    likes: 'longhand typed tearstain letterpress hairline opera ink pencil telegram quill wedding feather icicle',
+    likes: 'longhand typed tearstain letterpress hairline opera ink pencil telegram quill wedding feather icicle duskfall sundown',
     visuals: 'sea willow downpour threadbare harmonograph pendulums currents contours galaxy ridges aurora pond tree inkblot threads orb attractor rose',
     scenes: 'rain snow fog waves drip wind stars', love: 'sea willow downpour threadbare',
     swap: { love: 'float', beat: 'float', shout: 'stretch', burst: 'fade', sparkle: 'fade', orbit: 'float', dance: 'swing', spin: 'swing', jump: 'rise' },
@@ -36,7 +36,7 @@ export const TONES = {
   },
   tender: {
     label: 'tender', cast: 9, clash: 'heavy dark digital',
-    likes: 'longhand letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather bigloops pearls vine halo',
+    likes: 'longhand letterpress quill ink ribbon wedding rounded highwaist pencil chalk feather bigloops pearls vine halo gumdrop sundown sundial',
     visuals: 'harmonograph rose sunflower currents pond threadbare willow contours pendulums sea galaxy orb pebbles aurora threads butterfly',
     scenes: 'bloom sheen waves sun wind stars fog', love: 'rose sunflower pond sea',
     swap: { shout: 'grow' },
@@ -45,7 +45,7 @@ export const TONES = {
   },
   dreamy: {
     label: 'dreamy', cast: 9, clash: 'heavy retro',
-    likes: 'halo stretched hairline constellation outline hollow doubled mercury rings sculpture deco wireframe feather neon',
+    likes: 'halo stretched hairline constellation outline hollow doubled mercury rings sculpture deco wireframe feather neon hovering duskfall footlight',
     visuals: 'aurora galaxy butterfly currents attractor pond orb hypercube blobs carpet harmonograph julia orbitals threads contours glass sea',
     scenes: 'stars fog sheen waves bloom idle snow', love: 'aurora galaxy orb',
     swap: { shout: 'stretch' },
@@ -53,7 +53,7 @@ export const TONES = {
     size: .94, grain: .02, dark: .42, flood: .12, wordColour: .85, cells: .75, behind: .55, veil: .5, verse: 8, hold: 1.2,
   },
   bold: {
-    label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched', visuals: null, scenes: null, love: '', swap: {},
+    label: 'bold', cast: 10, clash: '', likes: 'slab poster tower headline broadside stencil twotone shadowbox marker woodtype misprint longshadow hatched skyscraper venetian avalanche bothways', visuals: null, scenes: null, love: '', swap: {},
     move: { arrive: null, time: .13, exit: null, out: .14, pop: .1, beat: 1, hit: 1, speed: 1, push: .012, fade: 0, cut: 1.2, light: .9 },
     size: 1, grain: 0, dark: .4, flood: .45, wordColour: 1, cells: .62, behind: .5, veil: .72, verse: 9, hold: 1,
   },

@@ -221,7 +221,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
       act?.word?.(ctx, m);
       ctx.scale(1 / p.h, 1 / p.h);
       // The word being sung lights up, then settles. On colour cards it's all dark ink.
-      const face = now && !line.flood ? mix(pal.fg, pal.a, clamp(1.5 - age * 1.6) * move.light) : pal.fg;
+      const face = now && !line.flood ? mix(pal.fg, pal.a, clamp(1.5 - age * 1.6) * move.light * (STYLES[w.style || style].family === 'shadow' ? .2 : 1)) : pal.fg; // or it melts into its own shadow
       drawWord(ctx, w.style || style, w.show, -p.wide / 2, -p.h * p.stretch / 2, p.h, {
         ...pal, face, age, t, seed: (seed & 0xffff) + i * 101, beat: beat * move.beat, stretch: p.stretch,
         act: act?.letter && ((c, k, n) => act.letter(c, m, k, n)),

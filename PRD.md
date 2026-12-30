@@ -26,7 +26,7 @@ One web page that runs on a laptop:
 5. Movement follows one frequency range, such as the bass.
 6. Export an MP4 in wide, tall or square.
 
-**Already working:** all six steps, with 148 letterings and 37 breakdown visuals.
+**Already working:** all six steps, with 170 letterings and 53 breakdown visuals.
 
 **Also built:** a chat box where Claude makes the changes you ask for.
 

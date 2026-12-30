@@ -54,6 +54,19 @@ const CABINET = [
   ['static', 'digital dark wild', block({ fill: 'static', depth: 0, wide: 1.1 })],
   ['ripple', 'water space', block({ fill: 'rings', depth: .04 })],
   ['longshadow', 'heavy retro', block({ depth: .3, side: 'b', wide: .95 })],
+  // the long shadows, a family of their own
+  ['skyscraper', 'heavy retro dark', block({ wide: .68, depth: .36, side: 'a' })],
+  ['monument', 'heavy dark', block({ fill: 'worn', depth: .3, side: 'c', wide: .9 })],
+  ['duskfall', 'sad dark calm', block({ depth: .42, side: 'a', fade: true, wide: .82 })],
+  ['sundial', 'elegant retro heat', block({ depth: .32, side: 'b', toward: [-1, 1], wide: .85 })],
+  ['footlight', 'dark heavy space', block({ depth: .4, side: 'a', toward: [.7, -1], fade: true, wide: .88 })],
+  ['avalanche', 'wild party heat', block({ depth: .34, side: 'a', slant: .24, wide: .9 })],
+  ['hovering', 'space soft digital', block({ depth: .27, skip: .13, side: 'b', wide: .92 })],
+  ['venetian', 'retro party', block({ depth: .33, side: 'a', bars: 'b', wide: .95 })],
+  ['bothways', 'digital party wild', block({ depth: .24, side: 'a', twin: 'b', toward: [1, .8], wide: .9 })],
+  ['sundown', 'sad elegant calm', lines({ pen: .115, wide: 1.05, radius: 1, waist: 3.4, gap: .13, shadow: { color: 'b', depth: .4, fade: true }, layers: [[.19, 'ink'], [.115, 'face']] })],
+  ['gumdrop', 'sweet soft party', lines({ pen: .21, wide: 1.1, radius: 1, cap: 'round', gap: .09, shadow: { color: 'a', depth: .24 }, layers: [[.28, 'ink'], [.21, 'face']] })],
+  ['courtroom', 'elegant heavy retro', lines({ pen: .15, wide: .9, radius: .02, cap: 'square', join: 'miter', gap: .15, shadow: { color: 'c', depth: .32, toward: [-1, 1] }, layers: [[.22, 'ink'], [.15, 'face']] })],
   ['tallhat', 'dark elegant', block({ wide: .42, fill: 'fade', depth: .03, gap: .04 })],
 
   // ---- bitmaps ----
@@ -104,7 +117,6 @@ const CABINET = [
   ['bramble', 'dark nature wild', blades({ width: .125, barbs: 3, over: .08, metal: null })],
   ['wildfire', 'heat wild', blades({ width: .26, barbs: 4, over: .1, metal: 'ember' })],
   ['icicle', 'cold elegant', blades({ width: .17, barbs: 1, over: .2, metal: 'ice', soft: 0, wide: .9 })],
-  ['fang', 'dark heavy', blades({ width: .215, barbs: 1, over: .05, wide: 1.2, gap: .13 })],
   ['feather', 'soft nature elegant', blades({ width: .12, barbs: 0, over: .1, metal: null, soft: 3, waist: 3.8 })],
   ['tribal', 'wild retro dark', blades({ width: .175, barbs: 1, over: .18, soft: 1, metal: null, wide: 1.2, waist: 2.4 })],
 

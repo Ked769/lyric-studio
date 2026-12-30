@@ -14,13 +14,24 @@ const trace = (ctx, pts) => { ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lin
 const reveal = (ctx, len, grow) => ctx.setLineDash(grow < 1 ? [len * grow + .001, 99] : []);
 
 /** Strokes on top of strokes. layers: [width, colour, alpha, dx, dy], bottom one first. */
-export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, cap = 'butt', join = 'round', gap = .07, space = .34 }) {
+export function lines({ pen = .2, wide = 1.15, waist = 3, radius = .3, layers, cap = 'butt', join = 'round', gap = .07, space = .34, shadow = null }) {
   return {
-    kind: 'lines',
+    kind: 'lines', family: shadow ? 'shadow' : 'lines', passes: shadow ? 2 : 1,
     ...bony(pen, wide, waist, gap, space),
     draw(ctx, ch, look) {
       const grow = easeOut(look.grow);
       ctx.lineCap = cap; ctx.lineJoin = join; ctx.miterLimit = 4;
+      if (shadow && look.pass !== 1) { // a long one, same idea as on the slabs
+        const { color, depth, toward = [1, 1], fade } = shadow, steps = Math.ceil(depth * 50);
+        ctx.lineWidth = pen;
+        for (let i = steps; i > 0; i--) {
+          ctx.save(); ctx.translate(i / 50 * toward[0], i / 50 * toward[1]);
+          ctx.strokeStyle = fade ? mix(look[color], look.bg || look.ink, (i / steps) ** 1.4 * .92) : look[color];
+          for (const { path, len } of pathsOf(ch, pen, wide, waist, radius)) { reveal(ctx, len, grow); ctx.stroke(path); }
+          ctx.restore();
+        }
+      }
+      if (look.pass === 0) { ctx.setLineDash([]); return; }
       for (const [width, color, alpha = 1, dx = 0, dy = 0] of layers) {
         ctx.save();
         ctx.translate(dx, dy);
@@ -116,8 +127,14 @@ function opened(cuts, by, w) {
   return cuts.map((cut, i) => boxes.some((b, j) => { const a = boxes[i]; return i !== j && a[0] < b[1] + thin && b[0] < a[1] + thin && a[2] < b[3] + thin && b[2] < a[3] + thin; }) ? cut : wide[i]);
 }
 
+// Which way a long shadow falls, and what it's made of. Deep ones are painted for the whole word
+// first (pass 0) and the letters after that (pass 1), so a shadow never lands on the letter next door.
+//   toward  [x, y] per step    skip  leave a gap between the letter and its shadow
+//   fade    ends in the dark   bars  every other bit in a second colour   twin  one on each side
+const DEEP = .15;
+
 /** Solid slabs. open is how far the holes and notches are opened up. fill decides what they're made of. */
-export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color = 'face', side = 'ink', gap = .07, space = .32, edge = 0, from = 'both', open = .34 }) {
+export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color = 'face', side = 'ink', gap = .07, space = .32, edge = 0, from = 'both', open = .34, toward = [1, 1], skip = 0, fade = false, bars = null, twin = null }) {
   const paths = new Map();
   const pathOf = ch => {
     if (!paths.has(ch)) {
@@ -129,7 +146,7 @@ export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color 
     return paths.get(ch);
   };
   return {
-    kind: 'block',
+    kind: 'block', family: depth > DEEP ? 'shadow' : 'block', passes: depth > DEEP ? 2 : 1,
     gap, space, width: ch => BLOCKS[ch].w / 10 * wide,
     draw(ctx, ch, look) {
       const { grow, seed, index, t, beat, ink } = look, w = BLOCKS[ch].w, path = pathOf(ch);
@@ -137,13 +154,15 @@ export function block({ fill = 'solid', depth = .06, wide = 1, slant = 0, color 
       ctx.scale(.1 * wide, .1);
       ctx.translate(0, top ? 0 : 10); ctx.scale(1, Math.max(.001, spring(grow))); ctx.translate(0, top ? 0 : -10);
       if (slant) ctx.transform(1, 0, -slant, 1, slant * 5, 0);
-      const steps = Math.ceil(depth * 60);
-      for (let i = steps; i > 0; i--) {
-        ctx.save(); ctx.translate(i / 6, i / 6);
-        ctx.fillStyle = look[side]; ctx.fill(path, 'evenodd');
-        if (i === steps && side !== 'ink') { ctx.strokeStyle = ink; ctx.lineWidth = .7; ctx.stroke(path); }
+      const steps = Math.ceil(depth * 60), first = Math.ceil(skip * 60);
+      if (look.pass !== 1) for (const [color, flip] of twin ? [[twin, -1], [side, 1]] : [[side, 1]]) for (let i = steps; i > first; i--) {
+        ctx.save(); ctx.translate(i / 6 * toward[0] * flip / wide, i / 6 * toward[1]);
+        const shade = bars && Math.floor(i / 3) % 2 ? look[bars] : look[color];
+        ctx.fillStyle = fade ? mix(shade, look.bg || ink, (i / steps) ** 1.4 * .92) : shade; ctx.fill(path, 'evenodd');
+        if (i === steps && side !== 'ink' && !fade) { ctx.strokeStyle = ink; ctx.lineWidth = .7; ctx.stroke(path); }
         ctx.restore();
       }
+      if (look.pass === 0) return;
       const face = look[color];
       ctx.lineJoin = 'miter';
       if (fill === 'outline') {
