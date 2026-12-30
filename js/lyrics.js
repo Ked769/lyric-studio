@@ -173,6 +173,7 @@ function cutAtChanges(audio, start, end, hold = 1) {
 export function buildTimeline({ lines, tagged }, audio, song, { only = null, cuts: songCuts = true, sections = [{ start: 0, look: {} }], profileFor = () => song } = {}) {
   const show = [], { duration } = audio, seen = new Map(), usedVisuals = [];
   let stanza = 0, free = 0, scene = null, sceneAge = 0, previous = null, lastLayout = null, count = 0;
+  let lastCut = -99, lastBig = -99, recent = [];
   // What applies right now. These change when a new section begins
   let look, profile, tone, cast, cuts, spread, section = -1;
   const enter = t => {
@@ -184,7 +185,10 @@ export function buildTimeline({ lines, tagged }, audio, song, { only = null, cut
     cast = own?.length ? own : (only?.length && !look.tone ? only : profile.cast).filter(l => STYLES[l]);
     cuts = look.back?.kind !== 'video' && (look.cuts ?? songCuts);
     spread = { heavy: 12, sad: 18, tender: 18, dreamy: 16 }[profile.tone] || 13;
-    if (n) { stanza++; scene = null; }
+    // Start afresh, so changing one section never changes the ones after it. Choruses share their colours
+    const chorus = s => /^chorus/i.test(s.name || '');
+    stanza = 5 * (chorus(sections[n]) ? sections.findIndex(chorus) : n);
+    scene = null; count = 0; recent = []; lastCut = sections[n].start - spread * .6;
   };
   /** What a section says about the background, on top of what the song had in mind. */
   const placed = place => {
@@ -193,7 +197,6 @@ export function buildTimeline({ lines, tagged }, audio, song, { only = null, cut
   };
   const belongs = () => ({ section, mood: profile.tone, own: { size: look.size ?? 1, motion: look.motion ?? 1, colours: look.colours || null, silent: look.words === false, enter: look.enter } });
 
-  let lastCut = -99, lastBig = -99, recent = [];
   const big = lines.flatMap(l => l.words).filter(w => BIG.has(cutFor(w.text))).map(w => w.start), bigSoon = t => big.some(b => b > t && b < t + spread);
   /** Somewhere new, that isn't where we are. */
   const freshScene = (n, not) => {
@@ -209,7 +212,7 @@ export function buildTimeline({ lines, tagged }, audio, song, { only = null, cut
   };
   const breakUp = (start, end) => {
     // A {tunnel} written inside the gap starts a new part exactly there
-    const tags = tagged.map(t => ({ from: Math.max(start, t.time), visual: t.tags.find(v => BREAKS[v]) })).filter(t => t.visual && t.from < end - .5 && t.from >= start && t.from - start < end - start);
+    const tags = tagged.filter(t => t.time > start - .05).map(t => ({ from: Math.max(start, t.time), visual: t.tags.find(v => BREAKS[v]) })).filter(t => t.visual && t.from < end - .5 && t.from >= start && t.from - start < end - start);
     const parts = [...(tags[0]?.from > start + .5 ? [{ from: start }] : []), ...tags];
     if (!parts.length) parts.push({ from: start });
     parts.forEach((part, p) => {

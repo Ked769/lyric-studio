@@ -48,14 +48,16 @@ function rewrite(desk, at, raw) { const all = desk.lyrics.split(/\r?\n/); all[at
 
 /** Change one thing about a section's look. Without a key, forget all of it. */
 function own(desk, n, key, value) {
-  const s = desk.sections[n - 1] || bad(`there is no section ${n}`);
+  const s = Number.isInteger(n) && desk.sections[n - 1] || bad(`there is no section ${n}`);
   if (!key) s.look = {}; else if (value === null) delete s.look[key]; else s.look[key] = value;
   desk.moved_sections = true;
 }
 
+function known(names) { for (const n of names) if (!Object.hasOwn(STYLES, n)) bad(`no lettering called "${n}"`); }
+
 const DO = {
   mood(desk, { name }) { if (!NAMES.moods.includes(name)) bad(`no mood called ${name}`); desk.tone = name; },
-  letterings(desk, { names }) { const odd = names.find(n => !Object.hasOwn(STYLES, n)); if (odd) bad(`no lettering called ${odd}`); desk.only = names; },
+  letterings(desk, { names }) { known(names); desk.only = names; },
   line_tags(desk, { line, tags }) {
     const used = {}, at = row(desk, line), raw = desk.lyrics.split(/\r?\n/)[at];
     for (const t of tags) {
@@ -99,7 +101,7 @@ const DO = {
   shuffle(desk) { desk.shuffle++; },
 
   section_mood(desk, { section, name }) { if (name !== 'song' && !Object.hasOwn(TONES, name)) bad(`no mood called ${name}`); own(desk, section, 'tone', name === 'song' ? null : name); },
-  section_letterings(desk, { section, names }) { const odd = names.find(n => !Object.hasOwn(STYLES, n)); if (odd) bad(`no lettering called ${odd}`); own(desk, section, 'letterings', names.length ? names : null); },
+  section_letterings(desk, { section, names }) { known(names); own(desk, section, 'letterings', names.length ? names : null); },
   section_layout(desk, { section, name }) { if (name !== 'mixed' && !LAYOUTS.includes(name)) bad(`no layout called ${name}`); own(desk, section, 'layout', name === 'mixed' ? null : name); },
   section_colours(desk, { section, background, accent, second }) {
     for (const c of [background, accent, second]) if (!/^#[0-9a-f]{6}$/i.test(c)) bad(`${c} isn't a colour`);
@@ -113,10 +115,11 @@ const DO = {
   },
   section_video(desk, { section, filter, strength, dim, blur, zoom, clip_start, speed }) {
     if (!Object.hasOwn(FILTERS, filter)) bad(`no filter called ${filter}`);
+    const how = { ...VIDEO, filter, strength: between(strength, 0, 1, 'filter strength'), dim: between(dim, 0, .9, 'darkness'), blur: between(blur, 0, 1, 'blur'), zoom: between(zoom, 1, 3, 'zoom'), from: clip_start < 0 ? null : between(clip_start, 0, 36000, 'the clip start'), speed: between(speed, .25, 2, 'speed') }; // check it all first, so a refused change changes nothing
     own(desk, section, 'back', { kind: 'video' });
-    own(desk, section, 'video', { ...VIDEO, filter, strength: between(strength, 0, 1, 'filter strength'), dim: between(dim, 0, .9, 'darkness'), blur: between(blur, 0, 1, 'blur'), zoom: between(zoom, 1, 3, 'zoom'), from: clip_start < 0 ? null : between(clip_start, 0, 36000, 'the clip start'), speed: between(speed, .25, 2, 'speed') });
+    own(desk, section, 'video', how);
   },
-  section_dials(desk, { section, size, motion }) { own(desk, section, 'size', between(size, .6, 1.4, 'size')); own(desk, section, 'motion', between(motion, 0, 1.5, 'motion')); },
+  section_dials(desk, { section, size, motion }) { const a = between(size, .6, 1.4, 'size'), b = between(motion, 0, 1.3, 'motion'); own(desk, section, 'size', a); own(desk, section, 'motion', b); },
   section_words(desk, { section, show }) { own(desk, section, 'words', show ? null : false); },
   section_reset(desk, { section }) { own(desk, section); },
 };

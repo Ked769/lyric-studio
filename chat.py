@@ -41,7 +41,8 @@ A song is also cut into sections (verse, chorus, instrumental...), and each can 
 - section_mood: a mood for one section, or "song" to follow the song again. section_letterings and section_layout work the same way, with an empty list or "mixed" to follow the song. section_colours sets its three colours.
 - section_background: kind is "song", "plain" (one deep colour, very calm), "cells" with a background name, "visual" with a visual name, or "video" for the original video. Use an empty name where none is needed.
 - section_video: put the original video, or a clip the person opened, behind one section. Says how it's treated: a filter, its strength 0 to 1, dim 0 to 0.9 (how much darker, .45 keeps words readable), blur 0 to 1, zoom 1 to 3, and speed (1 is normal). clip_start is the second of the video to begin at, or -1 to play along with the song, which is right unless they ask for a particular part of the video.
-- section_dials: word size .6 to 1.4 and motion 0 to 1.5, both 1 when normal, for one section.
+- section_dials: word size .6 to 1.4 and motion 0 to 1.3, both 1 when normal, for one section.
+- A section's own colours, mood or letterings win over the whole song's. If a request is about the whole video and a section has its own, change or reset that section too.
 - section_words: show or hide the lyrics in one section. section_reset: forget everything special about one section.
 Filters: dark is only the dimming, mono is black and white, tint uses the section's colours, dream glows, gritty is rough and desaturated, mosaic is big pixels, none is untouched.
 The mood "cinema" looks like film titles: narrow plain letters with a soft glow on a deep empty background.

@@ -203,7 +203,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '', 
   function backdrop(ctx, W, H, t, i) {
     const line = items[i], last = items[i - 1], after = last?.next || last;
     // a transition can run on into the next line, as long as that one lives in the same place
-    const on = line.cut && t >= line.cut.from ? i : last?.cut && !line.flood && line.stanza === last.cut.to.stanza ? i - 1 : -1, from = items[on], k = from ? (t - from.cut.from) / from.move.cut : 1;
+    const on = line.cut && t >= line.cut.from ? i : last?.cut && !line.flood && line.section === last.section && line.stanza === last.cut.to.stanza ? i - 1 : -1, from = items[on], k = from ? (t - from.cut.from) / from.move.cut : 1;
     if (from === line) background(ctx, W, H, t, line.next); else background(ctx, W, H, t, line, after);
     if (k >= 1) return;
     const old = leaving(W, H, from, items[on - 1]?.next || items[on - 1]);
