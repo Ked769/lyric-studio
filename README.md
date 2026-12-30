@@ -1,5 +1,10 @@
 # Lyric studio
 
+**Try it in your browser: https://ked769.github.io/lyric-studio/** (Chrome or Edge on a computer)
+
+That version opens songs from your computer, finds lyrics, and does all the looks, sections and exports without
+uploading anything. The full version below also opens video links, places every word on the voice, and has Claude.
+
 Paste a link, get a lyric video. The lettering and visuals are all drawn by code. AI is only
 used for listening: it works out when each word is sung.
 
@@ -201,6 +206,7 @@ off, so somebody should have a hand on the arrow keys.
 | `js/focus.js` | listening to one frequency range, finding the hits |
 | `js/audio.js` | beats, drums, melody, loudness |
 | `js/scenes.js`, `js/words.js` | cell backgrounds, and which words bring them up |
+| `js/alone.js` | what replaces the server on github.io. Add `?alone` to the address to try it locally |
 | `js/live.js`, `js/follow.js`, `js/ears.js` | live mode: the screen and keys, finding the place, the microphone |
 | `js/render.js`, `js/worker.js`, `js/mp4.js` | making the video file, on several cores at once |
 | `js/studio.js` | the page |

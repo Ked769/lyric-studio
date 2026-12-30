@@ -113,3 +113,17 @@ legend { padding: 0; margin-bottom: 6px; float: left; width: 100%; }
   textarea { min-height: 220px; }
   .panel { overflow: visible; }
 }
+
+#frame > * { grid-area: 1 / 1; }
+#welcome { max-width: 34em; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+#welcome h2 { margin: 0; font-size: 24px; font-weight: 400; line-height: 1.25; text-wrap: balance; }
+#welcome p { margin: 0; }
+#welcome a { color: var(--ink); }
+#welcome .main { flex: none; }
+#welcome:not([hidden]) ~ *, #frame:has(#welcome:not([hidden])) #stage { visibility: hidden; }
+body:not(.alone) .only-alone, .alone .not-alone, .alone #get, .alone #ask { display: none !important; }
+@media (max-width: 900px) {
+  #frame:has(#welcome:not([hidden])) { height: auto; container-type: normal; }
+  #frame:has(#welcome:not([hidden])) #stage { display: none; }
+  #welcome { padding: 8px 0 24px; }
+}

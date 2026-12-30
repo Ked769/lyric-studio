@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lyric Studio</title>
+<meta name="description" content="Open a song, get a lyric video. Hand-coded letterings and visuals that move with the music, made right in your browser.">
+<meta property="og:title" content="Lyric Studio">
+<meta property="og:description" content="Open a song, get a lyric video. Hand-coded letterings and visuals that move with the music, made right in your browser.">
+<meta property="og:image" content="https://ked769.github.io/lyric-studio/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fragment+Mono&display=swap">
@@ -25,7 +30,16 @@
 
 <main>
   <section id="viewer">
-    <div id="frame"><canvas id="stage"></canvas></div>
+    <div id="frame"><canvas id="stage"></canvas>
+      <div id="welcome">
+        <h2>Turn a song into a lyric video</h2>
+        <p>Every letter and visual is drawn by code and moves with the music. Pick a mood, change any section, and export an MP4.</p>
+        <p class="only-alone">It all happens in your browser. Your song is never uploaded. Only its title is sent, when you press "find lyrics".</p>
+        <div class="row"><button id="trydemo" class="main">try the demo song</button><button id="tryfile">open your own song</button></div>
+        <p id="browser" hidden>This browser can't make videos. Use Chrome or Edge on a computer.</p>
+        <p class="only-alone muted">The <a href="https://github.com/Ked769/lyric-studio">full version</a> runs on your own computer. It also opens video links, places every word on the voice with AI, and lets Claude plan the look.</p>
+      </div>
+    </div>
     <div id="parts" role="group" aria-label="Sections of the song"></div>
     <canvas id="track" tabindex="0" role="slider" aria-label="Song position"></canvas>
     <div class="row">
@@ -95,7 +109,7 @@
     </div>
 
     <div class="panel" data-panel="sections" role="tabpanel" hidden>
-      <div class="row"><button id="plan" disabled title="Sends the title, lyrics and settings to Claude. Never the sound or the video.">plan with Claude</button><span class="muted">sets up every section from the lyrics</span></div>
+      <div class="row not-alone"><button id="plan" disabled title="Sends the title, lyrics and settings to Claude. Never the sound or the video.">plan with Claude</button><span class="muted">sets up every section from the lyrics</span></div>
       <div class="row">
         <input id="s-name" aria-label="Section name" maxlength="40">
         <span id="s-when" class="muted"></span>

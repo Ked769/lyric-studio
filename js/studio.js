@@ -1,4 +1,5 @@
 // The page itself: get a song, fix the lyrics, watch it, render it.
+import { alone, findLyrics } from './alone.js';
 import { listen } from './audio.js';
 import { apply, describe, NAMES } from './chat.js';
 import { DEMO, makeDemoSong } from './demo.js';
@@ -50,6 +51,7 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [],
   stop();
   at = 0;
   song = null;
+  $('welcome').hidden = true;
   dropFootage();
   $('from').value = $('to').value = ''; $('whole').hidden = true;
   past = []; future = []; editor.reset();
@@ -71,7 +73,7 @@ async function loadSong({ id, title, artist, lyrics, source, buffer, heard = [],
   for (const b of ['play', 'tap', 'render', 'shuffle', 'golive', 'say', 'send', 'plan']) $(b).disabled = false;
   rebuild();
   known = settings();
-  if (!$('lyrics').value.trim()) say('no lyrics found. Paste some in, then use tap timing');
+  if (!$('lyrics').value.trim()) say(alone ? 'press "find lyrics", or paste them in' : 'no lyrics found. Paste some in, then use tap timing');
   else if (!isTimed($('lyrics').value)) say('these lyrics have no timing yet. Use tap timing');
   else say(howItWent());
   alignVoice(); // takes a while the first time, so let people play with the rest meanwhile
@@ -105,6 +107,10 @@ async function busy(job) {
 }
 
 async function ask(path, body) {
+  if (alone) {
+    if (path === '/api/lyrics') return findLyrics(body);
+    throw new Error('That only works in the full version, on your own computer');
+  }
   const res = await fetch(path, { method: 'POST', body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({ error: 'The studio server isn\'t answering. Start it with: python server.py' }));
   if (!res.ok || data.error) throw new Error(data.error);
@@ -248,6 +254,7 @@ async function rawSound(buffer) {
 
 let aligning = 0, aligningNow = false, aligningText = '';
 async function alignVoice() {
+  if (alone) return; // js/voice.js has already made its best guess
   const mine = song, lyrics = $('lyrics').value, text = justWords();
   if (!mine || !lyrics.trim() || (aligningNow && aligningText === text)) return;
   const turn = ++aligning;
@@ -377,7 +384,7 @@ const editor = setUpEditor({
     const next = film.items.find(q => q.start > t)?.start ?? song.buffer.duration;
     return Math.max(0, Math.round((t - line.start < next - t ? line.start : next) * 100) / 100 - .06);
   },
-  footage: () => ({ ready: !!footage, busy: fetching, name: footage?.name, canGet: !footage && /^[\w-]{11}$/.test(song?.id || '') }),
+  footage: () => ({ ready: !!footage, busy: fetching, name: footage?.name, canGet: !alone && !footage && /^[\w-]{11}$/.test(song?.id || '') }),
   openClip: file => useFootage(file, file.name).catch(err => say(err.message, true)),
   pickLetters(have, done) { pickFor = { set: new Set(have), done }; showCabinet(); },
 });
@@ -691,6 +698,12 @@ listInputs();
 
 // ---- rendering ----
 
+async function keep(blob, name) {
+  const { file, error } = await (await fetch(`/api/render?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob })).json();
+  if (error) throw new Error(error);
+  return `saved as ${file}`;
+}
+
 $('render').onclick = async () => {
   if (rendering) return rendering.abort();
   const { from, to, part, wrong } = stretch();
@@ -713,11 +726,13 @@ $('render').onclick = async () => {
     });
     const name = [$('artist').value, $('title').value].filter(Boolean).join(' - ') || 'lyric video', fileName = part ? `${name} ${[from, to].map(t => `${Math.floor(t / 60)}m${String(Math.round(t % 60)).padStart(2, '0')}`).join('-')}` : name;
     say('saving…');
-    const res = await fetch(`/api/render?name=${encodeURIComponent(fileName)}`, { method: 'POST', body: blob });
-    const { file, error } = await res.json();
-    if (error) throw new Error(error);
+    if (alone) { // no server to put it in renders/, so it's a normal download
+      const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${fileName.replace(/[^\p{L}\p{N}\- ]+/gu, '')}.mp4` });
+      link.click();
+    }
+    const saved = alone ? 'downloaded' : await keep(blob, fileName);
     const video = Object.assign(document.createElement('video'), { controls: true, src: URL.createObjectURL(blob) });
-    $('done').replaceChildren(`saved as ${file} (${(blob.size / 1e6).toFixed(0)} MB)`, video);
+    $('done').replaceChildren(`${saved} (${(blob.size / 1e6).toFixed(0)} MB)`, video);
     $('done').hidden = false;
     say(`done in ${time((performance.now() - began) / 1000)}`);
   } catch (err) {
@@ -731,4 +746,8 @@ $('render').onclick = async () => {
   }
 };
 
-say('paste a link, open a file, or try the demo song');
+document.body.classList.toggle('alone', alone);
+$('trydemo').onclick = () => $('demo').click();
+$('tryfile').onclick = () => $('file').click();
+if (!('VideoEncoder' in window)) $('browser').hidden = false;
+say(alone ? 'open a song from your computer, or try the demo' : 'paste a link, open a file, or try the demo song');
