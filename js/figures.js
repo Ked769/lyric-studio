@@ -20,15 +20,15 @@ function limb(ctx, x0, y0, r0, x1, y1, r1) {
 
 /**
  * p: { hip: [x, y], lean, nod, hands: [[x, y], [x, y]], feet: [[x, y], [x, y]], elbows, knees,
- *      hair: 'short' | 'long' | 'tied', coat, wind, back }   lean and nod in radians, positive is forwards (right)
- * back() is called between the far arm and the body, for things held in front or behind.
+ *      hair: 'short' | 'long' | 'tied', coat, wind, hold }   lean and nod in radians, positive is forwards (right)
+ * hold() draws whatever they're holding: over the body, under the near hand.
  */
 export function person(ctx, p) {
   const { hip: [hx, hy], lean = 0, nod = 0, hands, feet, elbows = [1, 1], knees = [-1, -1], hair = 'short', coat = 0, wind = 0 } = p;
   const cx = hx + Math.sin(lean) * .27, cy = hy - Math.cos(lean) * .27, nx = cx + Math.sin(lean + nod * .4) * .06, ny = cy - Math.cos(lean + nod * .4) * .06, mx = nx + Math.sin(lean + nod) * .066, my = ny - Math.cos(lean + nod) * .066;
   const arm = i => { const sx = cx + (i ? .028 : -.028), sy = cy + .012, [ex, ey, x, y] = joint(sx, sy, ...hands[i], .155, .15, elbows[i]); limb(ctx, sx, sy, .03, ex, ey, .021); limb(ctx, ex, ey, .021, x, y, .014); ctx.beginPath(); ctx.arc(x, y, .02, 0, TAU); ctx.fill(); };
   const leg = i => { const sx = hx + (i ? .018 : -.018), [kx, ky, x, y] = joint(sx, hy, feet[i][0], feet[i][1] - .025, .245, .245, knees[i]); limb(ctx, sx, hy, .05, kx, ky, .033); limb(ctx, kx, ky, .033, x, y, .02); ctx.beginPath(); ctx.moveTo(x - .024, y + .026); ctx.quadraticCurveTo(x - .02, y - .02, x + .02, y - .008); ctx.quadraticCurveTo(x + .07, y + .008, x + .072, y + .026); ctx.closePath(); ctx.fill(); };
-  arm(0); leg(0); p.back?.(); leg(1);
+  arm(0); leg(0); leg(1);
   // body
   ctx.lineJoin = 'round'; ctx.lineWidth = .03; ctx.strokeStyle = ctx.fillStyle;
   ctx.beginPath(); ctx.moveTo(cx - .062, cy + .012); ctx.quadraticCurveTo(cx, cy - .03, cx + .062, cy + .012); ctx.quadraticCurveTo(lerp(cx, hx, .6) + .043, lerp(cy, hy, .6), hx + .05, hy + .02); ctx.lineTo(hx - .05, hy + .02); ctx.quadraticCurveTo(lerp(cx, hx, .6) - .043, lerp(cy, hy, .6), cx - .062, cy + .012); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -41,23 +41,23 @@ export function person(ctx, p) {
   if (hair === 'long') { ctx.beginPath(); ctx.moveTo(.05, -.035); ctx.bezierCurveTo(.03, -.1, -.08, -.095, -.066, .0); ctx.bezierCurveTo(-.09 + wind * .05, .08, -.08 + wind * .1, .14, -.06 + wind * .22, .2 - Math.abs(wind) * .06); ctx.bezierCurveTo(-.03 + wind * .1, .13, -.01, .09, -.012, .02); ctx.closePath(); ctx.fill(); }
   if (hair === 'tied') { ctx.beginPath(); ctx.arc(-.064 + wind * .01, -.045, .026, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.moveTo(-.056, .01); ctx.bezierCurveTo(-.07, -.085, .04, -.095, .052, -.03); ctx.quadraticCurveTo(0, -.045, -.02, 0); ctx.fill(); }
   ctx.restore();
+  p.hold?.();
   arm(1);
-  p.front?.();
   return { head: [mx, my], chest: [cx, cy] };
 }
 const at = (ctx, x, ground, size, face, draw) => { ctx.save(); ctx.translate(x, ground); ctx.scale(size * face, size); draw(); ctx.restore(); };
 
 // ---- the band ----
 
-function guitar(ctx, x, y, turn, long = 1) {
+function guitar(ctx, x, y, turn, long, rim) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(turn);
-  ctx.beginPath(); ctx.moveTo(-.12, -.03); ctx.bezierCurveTo(-.13, -.1, -.03, -.1, -.01, -.045); ctx.lineTo(.07, -.085); ctx.quadraticCurveTo(.05, -.03, .035, -.012); ctx.lineTo(.035, .012); ctx.quadraticCurveTo(.05, .04, .06, .075); ctx.lineTo(-.01, .045); ctx.bezierCurveTo(-.03, .11, -.14, .1, -.12, -.03); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-.12, -.03); ctx.bezierCurveTo(-.13, -.1, -.03, -.1, -.01, -.045); ctx.lineTo(.07, -.085); ctx.quadraticCurveTo(.05, -.03, .035, -.012); ctx.lineTo(.035, .012); ctx.quadraticCurveTo(.05, .04, .06, .075); ctx.lineTo(-.01, .045); ctx.bezierCurveTo(-.03, .11, -.14, .1, -.12, -.03); ctx.save(); ctx.strokeStyle = rim; ctx.lineWidth = .009; ctx.stroke(); ctx.restore(); ctx.fill(); // a line of light, or it melts into the player
   ctx.fillRect(.02, -.0095, .33 * long, .019); ctx.save(); ctx.translate(.02 + .33 * long, 0); ctx.rotate(-.16); ctx.fillRect(-.005, -.016, .075, .03); ctx.restore();
   ctx.restore();
 }
 function guitarist(ctx, f, i, long = 1) {
   const sway = Math.sin(f.flow * 1.5 + i * 2) * .02, dip = f.kick * .02, turn = -.34 + Math.sin(f.flow * .8 + i) * .08, gx = .03, gy = -.545 + dip, fret = .15 + .13 * (1 - f.tune) + .012 * Math.sin(f.t * 9), strum = Math.sin(f.t * 15 + i) * .022 * clamp(f.mid * 1.4 - .15) + f.snare * .03;
-  person(ctx, { hip: [sway, -.5 + dip], lean: .05 + f.kick * .07 + sway, nod: .28 + f.kick * .22, hair: i % 2 ? 'long' : 'short', wind: -sway * 6 - f.kick * .5, elbows: [1, 1], knees: [-1, -1], feet: [[-.11, 0], [.13, 0]], hands: [[gx + Math.cos(turn) * fret * long + .02, gy + Math.sin(turn) * fret * long], [gx - .055, gy + .02 + strum]], back: () => guitar(ctx, gx, gy, turn, long) });
+  person(ctx, { hip: [sway, -.5 + dip], lean: .05 + f.kick * .07 + sway, nod: .28 + f.kick * .22, hair: i % 2 ? 'long' : 'short', wind: -sway * 6 - f.kick * .5, elbows: [1, 1], knees: [-1, -1], feet: [[-.11, 0], [.13, 0]], hands: [[gx + Math.cos(turn) * fret * long + .02, gy + Math.sin(turn) * fret * long], [gx - .055, gy + .02 + strum]], hold: () => guitar(ctx, gx, gy, turn, long, mix(f.pal.a, f.pal.fg, .45)) });
 }
 function drummer(ctx, f) {
   const lift = [f.snare, f.hat || f.kick], y = i => -.42 - (1 - lift[i]) * .16;
@@ -81,7 +81,7 @@ const fade = (ctx, W, H, top, low) => { const g = ctx.createLinearGradient(0, 0,
 function backlight(ctx, W, H, f, x, y, r, much) {
   fade(ctx, W, H, mix(f.pal.bg, f.pal.c, .25), mix(f.pal.bg, f.pal.c, .6));
   const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, mix(f.pal.a, f.pal.fg, .35)); g.addColorStop(.35, f.pal.a); g.addColorStop(1, f.pal.a + '00');
-  ctx.globalAlpha = clamp(much); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+  ctx.globalAlpha = clamp(much * .85); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
 }
 const shadow = f => f.pal.paper ? f.pal.fg : f.pal.ink;
 
@@ -101,12 +101,12 @@ function band(ctx, W, H, f) {
 }
 /** One guitarist, close enough to see the hands. For solos. */
 function soloist(ctx, W, H, f) {
-  const size = Math.min(H * 1.5, W * 1.5), left = f.seed % 2 ? 1 : -1;
+  const size = Math.min(H * 1.3, W * 1.4), left = f.seed % 2 ? 1 : -1;
   backlight(ctx, W, H, f, W * (.5 + left * .08), H * .4, Math.max(W, H) * .55, .55 + f.level * .25 + f.kick * .25);
   ctx.strokeStyle = f.pal.fg; ctx.lineWidth = H * .002;
   for (let k = 0; k < 6; k++) { ctx.globalAlpha = .12 + f.band(k / 6) * .4; ctx.beginPath(); for (let i = 0; i <= 80; i++) { const x = i / 80; ctx.lineTo(x * W, H * (.3 + k * .075) + Math.sin(x * 50 + f.t * 24 + k) * f.band(k / 6) * H * .02 * Math.sin(x * Math.PI)); } ctx.stroke(); }
   ctx.globalAlpha = 1; ctx.fillStyle = shadow(f);
-  at(ctx, W * (.5 - left * .03), H * 1.42, size, left, () => guitarist(ctx, f, f.seed % 5));
+  at(ctx, W * (.5 - left * .03), H * 1.36, size, left, () => guitarist(ctx, f, f.seed % 5));
 }
 /** Hands in the air, and a stage a long way off. */
 function crowd(ctx, W, H, f) {
