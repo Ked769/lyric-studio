@@ -1,12 +1,31 @@
 # Lyric studio
 
-**Try it in your browser: https://ked769.github.io/lyric-studio/** (Chrome or Edge on a computer)
+## Try it in your browser
 
-That version opens songs from your computer, finds lyrics, and does all the looks, sections and exports without
-uploading anything. The full version below also opens video links, places every word on the voice, and has Claude.
+### https://ked769.github.io/lyric-studio/
 
-Paste a link, get a lyric video. The lettering and visuals are all drawn by code. AI is only
-used for listening: it works out when each word is sung.
+Nothing to install. Use Chrome or Edge on a computer, press "try the demo song" or open a song of your own.
+Your song is never uploaded. Only its title is sent, when you look for lyrics.
+
+**This web version is an early one. It hasn't been tested thoroughly, and it doesn't have every feature:**
+
+| | web version | full version |
+| --- | --- | --- |
+| letterings, moods, visuals, sections, undo | yes | yes |
+| export to MP4, whole or a part | yes | yes |
+| find lyrics | yes, fewer spellings | yes |
+| songs from your computer, your own clips as a background | yes | yes |
+| songs and the original video from a link | no | yes |
+| timing the words | a rough guess, or tap along | every word placed on the voice with AI |
+| noticing dialogue and long solos | no | yes |
+| Claude: planning the look, asking for changes | no | yes, with your own account |
+
+Something broken? [Open an issue](https://github.com/Ked769/lyric-studio/issues) and say which browser and what you did.
+
+## The full version
+
+Paste a link, get a lyric video. The lettering and visuals are all drawn by code. AI listens for when each
+word is sung, and Claude can plan the look if you want. It runs on your own computer:
 
     python server.py
 
