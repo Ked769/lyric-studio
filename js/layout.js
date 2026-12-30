@@ -140,6 +140,8 @@ export function arrange(line, W, H) {
   // Quiet songs get small words and a lot of nothing around them
   if (line.size && line.size < 1) for (const p of out) { const c = layout === 'corner' ? [W * .07, H * .92] : layout === 'left' ? [W * .08, H / 2] : [W / 2, H / 2]; p.x = c[0] + (p.x - c[0]) * line.size; p.y = c[1] + (p.y - c[1]) * line.size; p.h *= line.size; p.wide *= line.size; }
 
+  if (line.side) for (const p of out) { if (tall) p.y -= H * .24; else p.x = W / 2 + (p.x - W / 2) * .78 + line.side * W * .23, p.h *= .78, p.wide *= .78; } // leave room for the singer
+
   // Shrink and slide until every corner is on screen
   let x0 = W, x1 = 0, y0 = H, y1 = 0;
   for (const p of out) {

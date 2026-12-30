@@ -5,6 +5,7 @@
 import { AIR } from './air.js';
 import { BREAKS } from './breaks.js';
 import { CUTS } from './cuts.js';
+import { vocalist } from './figures.js';
 import { drawGrid } from './grid.js';
 import { arrange } from './layout.js';
 import { clean, drawWord, measure, STYLES } from './letters.js';
@@ -88,12 +89,13 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     if (layout === 'big' && (pace < .36 || words.length > 7)) layout = 'stack'; // unreadable at that speed
     if (layout === 'echo' && words.length > 5) layout = 'stack';                // the copies would pile up
     if (layout === 'hero' && words.length < 3) layout = 'centre';
+    if (item.person) layout = 'centre';
     // Some of the chunkier lines flip to dark letters on a solid colour card
     const chunky = ['block', 'dots', 'nib', 'folded'].includes(STYLES[item.style].kind);
     const flood = !pal.paper && !item.visual && layout !== 'echo' && chunky && dice(5) < tone.flood;
     const card = pick([pal.a, pal.b, pal.c], item.seed >>> 7), base = item.color ? mix(pal.b, item.color, tone.wordColour) : mix(pal.bg, pal.b, .7);
     return {
-      ...item, words, layout, flood, n, size: tone.size,
+      ...item, words, layout, flood: flood && !item.person, n, size: item.person ? .62 : tone.size, side: item.person && (songSeed % 2 ? -1 : 1),
       pal: flood ? { ...pal, bg: card, fg: pal.ink, ink: mix(card, pal.ink, .3), a: mix(card, pal.ink, .82), b: mix(card, '#ffffff', .85), c: mix(card, pal.ink, .9) } : pal,
       grid: { scene: item.scene, color: flood ? mix(card, pal.ink, .45) : pal.paper ? mix(pal.bg, base, .55) : base },
       arrive: move.arrive ? ARRIVALS[pick(move.arrive, Math.floor(dice(11) * 97))] : ARRIVALS[Math.floor(dice(11) * 7)], exit: move.exit ? EXITS[pick(move.exit, Math.floor(dice(12) * 97))] : EXITS[Math.floor(dice(12) * 6)], lean: (dice(2) - .5) * .014 * Math.min(1, move.beat + .15), places: new Map(),
@@ -109,12 +111,19 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
   };
 
   /** Everything a visual might want to know about the music right now. */
+  /** How far open a mouth should be. Opens fast on every word and closes over its length. */
+  function singing(t) {
+    const item = items[indexAt(t)], w = item?.words?.findLast(q => q.start - LEAD <= t);
+    if (!w) return 0;
+    const u = (t - w.start + LEAD) / Math.max(.18, w.end - w.start);
+    return u > 1.1 ? 0 : clamp(u * 9) * clamp((1.1 - u) * 2.4) * (.62 + .38 * Math.abs(Math.sin(u * 5 + w.text.length)));
+  }
   function hear(t, pal, seed) {
     const beats = audio.beatIndex(t), { hit, speed } = move;
     return {
       t, flow: audio.flow(t) * speed, audio, pal, seed, beats, snares: audio.snareCount(t), sinceBeat: beats ? t - audio.beats[beats - 1] : 9,
       kick: Math.min(1.1, audio.kick(t) * hit), snare: Math.min(1.1, audio.snare(t) * hit), hat: audio.hat(t) * hit, bass: audio.bass(t), mid: audio.mid(t), high: audio.high(t), level: audio.level(t),
-      tune: audio.tune(t), drive: audio.drive(t),
+      tune: audio.tune(t), drive: audio.drive(t), sing: singing(t),
       band: u => audio.band(t, Math.floor(clamp(u, 0, .999) * 48)), bandAgo: (u, ago) => audio.band(t - ago, Math.floor(clamp(u, 0, .999) * 48)),
       word(ctx, i, h, color) {
         const text = notable[i % notable.length], style = profile.cast[i % profile.cast.length];
@@ -125,6 +134,7 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
 
   function background(ctx, W, H, t, line, before) {
     const { pal } = line, local = t - line.start;
+    if (line.person) { ctx.save(); vocalist(ctx, W, H, hear(t, pal, songSeed)); ctx.restore(); return; }
     if (line.air) {
       ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, W, H);
       const tint = { ...pal, a: line.grid.color }; // a word like "blood" may stain the air a little, no more

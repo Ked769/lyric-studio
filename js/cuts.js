@@ -7,6 +7,7 @@
 // means no flashes and no shaking. Used sparingly on purpose, see timeline in lyrics.js.
 import { clamp, easeOut, hash, lerp, mix, noise, TAU } from './paint.js';
 
+const FIRE = '#ff7a2a'; // some things are the same colour in every song
 const easeIn = k => k * k * k, both = k => k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
 const flash = (ctx, W, H, color, much) => { if (much <= .01) return; ctx.save(); ctx.globalAlpha = Math.min(1, much); ctx.fillStyle = color; ctx.fillRect(0, 0, W, H); ctx.restore(); };
 /** Keep only part of the old picture. */
@@ -29,10 +30,10 @@ const CUTS = {
       for (let i = 0; i < 6; i++) {
         const [x, ground, late] = bombAt(i, c.seed, W, H), u = clamp((k - late) / (1 - late));
         if (!u) continue;
-        const y = lerp(-H * .15, ground, u * u * .75 + u * .25), px = x - (1 - u) * W * .06, s = H * .13;
+        const y = lerp(-H * .15, ground, u * u * .75 + u * .25), px = x - (1 - u) * W * .06, s = H * .2;
         const trail = ctx.createLinearGradient(px, y - H * .42, px, y); trail.addColorStop(0, 'rgb(0 0 0 / 0)'); trail.addColorStop(1, c.pal.b);
         ctx.save(); ctx.globalAlpha = .4; ctx.strokeStyle = trail; ctx.lineWidth = s * .12; ctx.beginPath(); ctx.moveTo(px - W * .02, y - H * .42); ctx.lineTo(px, y - s * .5); ctx.stroke(); ctx.restore();
-        bomb(ctx, px + s * .05, y + s * .03, s * 1.12, -.1, c.pal.fg); bomb(ctx, px, y, s, -.1, c.pal.ink);
+        bomb(ctx, px, y, s * 1.09, -.1, c.pal.ink); bomb(ctx, px, y, s, -.1, mix(c.pal.fg, c.pal.ink, .12)); bomb(ctx, px + s * .035, y, s * .82, -.1, mix(c.pal.fg, c.pal.ink, .42));
       }
     },
     after(ctx, W, H, k, c) { // six craters, and the next line is what's under the rubble
@@ -43,8 +44,11 @@ const CUTS = {
       x2.globalCompositeOperation = 'source-over';
       ctx.drawImage(layer, (hash(Math.floor(c.t * 30) & 1023, 1) - .5) * shake, (hash(Math.floor(c.t * 30) & 1023, 2) - .5) * shake);
       for (let i = 0; i < 6; i++) {
-        const [x, y, late] = bombAt(i, c.seed, W, H), u = clamp(k * 1.25 - late * .3), r = easeOut(u) * W * .62, p = new Path2D(); blob(p, x, y, Math.max(1, r), i * 5 + c.seed % 40, .22);
-        ctx.save(); ctx.globalAlpha = (1 - u) ** 1.5; ctx.strokeStyle = c.pal.a; ctx.lineWidth = H * .05 * (1 - u); ctx.stroke(p); ctx.strokeStyle = c.pal.fg; ctx.lineWidth = H * .014 * (1 - u); ctx.stroke(p);
+        const [x, y, late] = bombAt(i, c.seed, W, H), u = clamp(k * 1.25 - late * .3), r = easeOut(u) * W * .62;
+        ctx.save(); ctx.globalAlpha = (1 - u) ** 1.2;
+        const glow = ctx.createRadialGradient(x, y, r * .35, x, y, r * 1.25 + 1), hot = mix(FIRE, c.pal.a, .3);
+        glow.addColorStop(0, hot + '00'); glow.addColorStop(.62, hot + 'cc'); glow.addColorStop(.76, mix(hot, c.pal.fg, .7)); glow.addColorStop(.86, hot + '99'); glow.addColorStop(1, hot + '00');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, r * 1.25 + 1, 0, TAU); ctx.fill();
         for (let d = 0; d < 9; d++) { const a = -Math.PI * hash(d, i + 30), v = .3 + hash(d, i + 50) * .7; ctx.fillStyle = c.pal.ink; ctx.beginPath(); ctx.arc(x + Math.cos(a) * u * W * .3 * v, y + Math.sin(a) * u * H * .8 * v + u * u * H * .5, H * .012 * (1 - u * .5) * v, 0, TAU); ctx.fill(); }
         ctx.restore();
       }
@@ -67,7 +71,7 @@ const CUTS = {
     after(ctx, W, H, k, c) { water(ctx, W, H, -.12 + both(k) * 1.2, c, .96); },
   },
   burn: { after(ctx, W, H, k, c) {
-    const cols = 160, rows = Math.round(cols * H / W), [layer, x] = c.scratch(), [tiny, y] = c.scratch('burn', cols, rows), image = y.createImageData(cols, rows), edge = toHot(c.pal.a);
+    const cols = 160, rows = Math.round(cols * H / W), [layer, x] = c.scratch(), [tiny, y] = c.scratch('burn', cols, rows), image = y.createImageData(cols, rows), edge = toHot(mix(FIRE, c.pal.a, .25));
     for (let r = 0, i = 0; r < rows; r++) for (let q = 0; q < cols; q++, i += 4) {
       const v = noise(q * .05 + c.seed % 50, r * .05) * .6 + noise(q * .16, r * .16 + 7) * .28 + noise(q * .5, r * .5) * .12 + (1 - r / rows) * .22, left = v * .95 + .02 - k * 1.25;
       image.data[i] = edge[0]; image.data[i + 1] = edge[1]; image.data[i + 2] = edge[2];
@@ -141,7 +145,7 @@ function water(ctx, W, H, top, c, alpha) { // top: where the surface is, 0 to 1
 }
 function lids(ctx, W, H, shut, c) { ctx.save(); ctx.fillStyle = c.pal.ink; for (const s of [-1, 1]) { const edge = H / 2 + s * H * (.62 - .63 * shut), curve = s * H * .34 * (1 - shut); ctx.beginPath(); ctx.moveTo(-W * .02, H / 2 + s * H); ctx.lineTo(-W * .02, edge - curve * .9); ctx.quadraticCurveTo(W / 2, edge + curve, W * 1.02, edge - curve * .9); ctx.lineTo(W * 1.02, H / 2 + s * H); ctx.fill(); } ctx.restore(); }
 function drips(ctx, W, H, down, lift, c) {
-  const n = 26, w = W / n; ctx.save(); ctx.fillStyle = mix(c.pal.a, c.pal.ink, .25);
+  const n = 26, w = W / n; ctx.save(); ctx.fillStyle = mix('#8c0f17', c.pal.ink, .2);
   columns(n, c.seed).forEach((late, i) => { const u = easeIn(clamp((down - late * .5) / .5)), end = u * H * 1.15, start = easeIn(clamp((lift - late * .45) / .55)) * H * 1.2; if (end <= start) return; ctx.beginPath(); ctx.rect(i * w - 1, start - (lift ? 0 : H), w + 2, end - start + (lift ? 0 : H)); ctx.arc(i * w + w / 2, end, w / 2 + 1, 0, Math.PI); ctx.fill(); });
   ctx.restore();
 }

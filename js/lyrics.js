@@ -232,7 +232,9 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
       scene = { scene: pick(profile.scenes, Math.floor(dice * 97)), visual: dice > .5 ? pick(profile.visualsFor(.35).slice(0, 9), Math.floor(dice * 997)) : null };
       sceneAge = 0;
     }
-    show.push({ kind: 'line', wish: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    // Now and then we see who's singing. The same lines every time, so it feels like a shot, not a glitch
+    const person = line.tags.includes('singer') || (words.length < 9 && !wanted && hash(seed & 0xffff, 55) < tone.singer);
+    show.push({ kind: 'line', person, wish: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
     free = end;
   });
   if (duration - free > GAP) addBreak(free, duration);
