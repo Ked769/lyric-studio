@@ -232,7 +232,7 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
       scene = { scene: pick(profile.scenes, Math.floor(dice * 97)), visual: dice > .5 ? pick(profile.visualsFor(.35).slice(0, 9), Math.floor(dice * 997)) : null };
       sceneAge = 0;
     }
-    show.push({ kind: 'line', cut: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    show.push({ kind: 'line', wish: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
     free = end;
   });
   if (duration - free > GAP) addBreak(free, duration);
@@ -244,11 +244,10 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
   show.forEach((item, i) => {
     const next = show[i + 1];
     if (item.kind !== 'line' || !next || next.start - item.end > 2.5) return;
-    let word = null, cut = item.cut;
+    let word = null, cut = item.wish;
     for (const w of item.words) { const c = cutFor(w.text); if (c && !cut) { cut = MILD[profile.tone]?.[c] || c; word = w; } }
-    if (!cut || (!item.cut && next.start - last < spread)) { delete item.cut; return; }
+    if (!cut || (!item.wish && next.start - last < spread)) return;
     last = next.start;
-    item.cut = null;
     next.cut = { name: cut, from: Math.max(next.start - 1.5, (word || item.words.at(-1)).start + .12) };
   });
   return show;
