@@ -139,7 +139,7 @@ function shards(ctx, W, H, f) {
 function inkblot(ctx, W, H, f) {
   const t = f.flow * .13 + f.seed % 40;
   soft(ctx, W, H, f, f.pal.c, f.pal.fg, (x, y) => {
-    const m = Math.abs(x), v = drift(m * 2.1 + drift(m * 3, y * 3, t) * .9, y * 2.3, t) - m * .28 - Math.abs(y) * .32 + f.bass * .05 + f.kick * .05;
+    const m = Math.abs(x), v = drift(m * 2.1 + drift(m * 3, y * 3, t) * .9, y * 2.3, t) - m * .28 - Math.abs(y) * .32 + f.bass * .012 + f.kick * .012;
     return [clamp((v - .4) * 16) * .85, clamp((v - .47) * 9) * .75];
   }, 150);
 }

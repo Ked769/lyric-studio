@@ -117,7 +117,7 @@ function attractor(ctx, W, H, f) {
     x = nx; y = ny;
   }
   piles.forEach((list, k) => {
-    ctx.fillStyle = [f.pal.a, f.pal.fg, f.pal.b][k]; ctx.globalAlpha = Math.min(1, .6 + .5 * f.band(k / 3 + .15));
+    ctx.fillStyle = [f.pal.a, f.pal.fg, f.pal.b][k]; ctx.globalAlpha = Math.min(1, .75 + .2 * f.band(k / 3 + .15));
     ctx.beginPath();
     for (let i = 0; i < list.length; i += 2) ctx.rect(list[i] * S * 1.35, list[i + 1] * S, dot, dot);
     ctx.fill();
@@ -228,12 +228,12 @@ function glass(ctx, W, H, f) {
 
 /** Blobs that merge when they get close. */
 function blobs(ctx, W, H, f) {
-  const n = 9, balls = Array.from({ length: n }, (_, i) => [Math.sin(f.flow * (.3 + hash(i, 3) * .5) + i * 2) * .72, Math.cos(f.flow * (.25 + hash(i, 8) * .5) + i) * .4, .05 + f.band(i / n) * .1]);
+  const n = 9, balls = Array.from({ length: n }, (_, i) => [Math.sin(f.flow * (.3 + hash(i, 3) * .5) + i * 2) * .72, Math.cos(f.flow * (.25 + hash(i, 8) * .5) + i) * .4, .1 + f.band(i / n) * .012]);
   const shades = [f.pal.fg, f.pal.a, f.pal.b, mix(f.pal.bg, f.pal.c, .6), mix(f.pal.bg, f.pal.c, .28)];
   cells(ctx, W, H, 84, shades, (x, y) => {
     let sum = 0;
     for (const [bx, by, r] of balls) sum += r * r / ((x - bx) ** 2 + (y - by) ** 2 + .0008);
-    sum *= 1 + f.kick * .5;
+    sum *= 1 + f.kick * .06; // any more and the whole screen flashes
     return sum > 2.6 ? [1, 0] : sum > 1.2 ? [1, 1] : sum > .8 ? [.9, 2] : sum > .5 ? [.6, 3] : [sum, 4];
   });
 }
@@ -317,9 +317,9 @@ function knot(ctx, W, H, f) {
   }).sort((a, b) => a[2] - b[2]);
   centre(ctx, W, H);
   for (const [x, y, k, i] of pts) {
-    const loud = f.band(fract(i / n * 4)), r = S * .06 * k * (1 + loud * .9 + f.kick * .3);
+    const loud = f.band(fract(i / n * 4)), r = S * .07 * k * (1 + loud * .35 + f.kick * .15);
     ctx.fillStyle = f.pal.ink; ctx.beginPath(); ctx.arc(x, y, r * 1.18, 0, TAU); ctx.fill();
-    ctx.fillStyle = loud > .8 ? f.pal.fg : mix(f.pal.bg, cols3(f.pal)[Math.floor(i / n * 12) % 3], clamp(k * 2.6 - .1)); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = mix(mix(f.pal.bg, cols3(f.pal)[Math.floor(i / n * 12) % 3], clamp(k * 2.6 - .1)), f.pal.fg, clamp(loud - .5) * .8); ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
   }
 }
 
@@ -492,7 +492,7 @@ function hive(ctx, W, H, f) {
   const r = H / 19, dx = r * 1.732, piles = new Map();
   for (let y = -1; y < H / r / 1.5 + 1; y++) for (let x = -1; x < W / dx + 1; x++) {
     const cx = (x + (y & 1) / 2) * dx, cy = y * r * 1.5, d = Math.hypot(cx - W / 2, cy - H / 2) / H;
-    const v = clamp(f.bandAgo(hash(x, y) * .85, d * .9) * .75 + Math.exp(-(((d - (1 - f.kick) * 1.3) * 6) ** 2)) * .6), color = v > .8 ? f.pal.fg : cols3(f.pal)[Math.floor(noise(x * .23 + f.flow * .2, y * .23) * 5.9) % 3];
+    const v = clamp(f.bandAgo(hash(x, y) * .85, d * .9) * .16 + .42 + Math.exp(-(((d - (1 - f.kick) * 1.3) * 8) ** 2)) * .3), color = v > .84 ? f.pal.fg : cols3(f.pal)[Math.floor(noise(x * .23 + f.flow * .2, y * .23) * 5.9) % 3];
     if (!piles.has(color)) piles.set(color, new Path2D());
     for (let k = 0; k < 6; k++) { const a = k / 6 * TAU + Math.PI / 6, s = r * (.16 + v * .78); piles.get(color)[k ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * s, cy + Math.sin(a) * s); }
     piles.get(color).closePath();
