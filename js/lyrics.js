@@ -241,15 +241,16 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
 
   // Some words are worth a proper transition into whatever comes next. Not too many: it's
   // the surprise that makes them work, so there's always a good while between two.
-  let last = -99;
+  let last = -99, recent = [];
   const spread = { heavy: 9, bold: 11, party: 12, sad: 16, tender: 18, dreamy: 14 }[profile.tone] || 12;
   show.forEach((item, i) => {
     const next = show[i + 1];
     if (item.kind !== 'line' || !next || next.start - item.end > 2.5) return;
     let word = null, cut = item.wish;
-    for (const w of item.words) { const c = cutFor(w.text); if (c && !cut) { cut = MILD[profile.tone]?.[c] || c; word = w; } }
+    for (const w of item.words) { const c = cutFor(w.text), mine = c && (MILD[profile.tone]?.[c] || c); if (mine && !cut && !recent.includes(mine)) { cut = mine; word = w; } }
     if (!cut || (!item.wish && next.start - last < spread)) return;
     last = next.start;
+    recent = [...recent, cut].slice(-3); // the same trick twice in a row isn't a trick any more
     next.cut = { name: cut, from: Math.max(next.start - 1.5, (word || item.words.at(-1)).start + .12) };
   });
   return show;
