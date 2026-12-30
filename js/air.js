@@ -26,13 +26,13 @@ function smoke(ctx, W, H, f) {
   const t = f.flow * .16;
   soft(ctx, W, H, f, f.pal.c, f.pal.a, (x, y) => {
     const w = drift(x * 1.4, y * 1.4, t * .7), v = drift(x * 1.7 + w * 1.6, y * 1.7 - w, t);
-    return [clamp((v - .4) * 2.6) * (.3 + f.level * .4 + f.kick * .2), (v - .55) * 3];
+    return [clamp((v - .4) * 2.6) * (.48 + f.level * .45 + f.kick * .25), (v - .55) * 3];
   });
 }
 /** Light from somewhere above, through fog. */
 function fogbank(ctx, W, H, f) {
   const t = f.flow * .1;
-  soft(ctx, W, H, f, f.pal.c, f.pal.b, (x, y) => [clamp(.62 - y * .95 - Math.abs(x + Math.sin(t) * .3) * .4) * drift(x * 1.1, y * 2.2, t) * .85, drift(x * .8 + 9, y, t)]);
+  soft(ctx, W, H, f, f.pal.c, f.pal.b, (x, y) => [clamp(.62 - y * .95 - Math.abs(x + Math.sin(t) * .3) * .4) * drift(x * 1.1, y * 2.2, t) * 1.35, drift(x * .8 + 9, y, t)]);
 }
 /** Things coming down: ash, snow, dust. size, speed and sway make them which. */
 const falling = (count, size, speed, sway, up = 1) => (ctx, W, H, f) => {

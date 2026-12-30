@@ -38,7 +38,7 @@ function palette(hue, scheme, strength, paper, n) {
  */
 const QUIET = {
   heavy(roll, n) {
-    const [hue, much] = [[25, .19], [25, .17], [18, .15], [250, .05], [55, .09], [145, .06]][Math.floor(roll(1) * 6)];
+    const [hue, much] = [[25, .19], [25, .18], [18, .17], [30, .15], [250, .05], [55, .08]][Math.floor(roll(1) * 6)];
     return { bg: oklch(.1 + n % 2 * .025, .012, hue), ink: oklch(.045, .006, hue), fg: oklch(.9, .016, 80), a: oklch(.55, much, hue), b: oklch(.5, .02, hue + 20), c: oklch(.33, much * .6, hue) };
   },
   sad(roll, n) {

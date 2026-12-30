@@ -16,6 +16,7 @@ import { STYLES } from './fonts.js';
 import { BREAKS } from './breaks.js';
 import { meaningOf } from './meaning.js';
 import { LAYOUTS } from './profile.js';
+import { cutFor, CUTS, MILD } from './cuts.js';
 import { actFor, TONES } from './tone.js';
 import { alignWords, captionLag, findOffset, introShift, matchHeard, paceOf, USUAL, weightOf } from './voice.js';
 import { clamp, hash, pick, seedOf } from './paint.js';
@@ -231,9 +232,24 @@ export function buildTimeline({ lines, tagged }, audio, profile, { only = null }
       scene = { scene: pick(profile.scenes, Math.floor(dice * 97)), visual: dice > .5 ? pick(profile.visualsFor(.35).slice(0, 9), Math.floor(dice * 997)) : null };
       sceneAge = 0;
     }
-    show.push({ kind: 'line', start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
+    show.push({ kind: 'line', cut: line.tags.find(t => CUTS[t]), start: line.start, end, words: acted, style, layout, seed, stanza, ...scene });
     free = end;
   });
   if (duration - free > GAP) addBreak(free, duration);
+
+  // Some words are worth a proper transition into whatever comes next. Not too many: it's
+  // the surprise that makes them work, so there's always a good while between two.
+  let last = -99;
+  const spread = { heavy: 9, bold: 11, party: 12, sad: 16, tender: 18, dreamy: 14 }[profile.tone] || 12;
+  show.forEach((item, i) => {
+    const next = show[i + 1];
+    if (item.kind !== 'line' || !next || next.start - item.end > 2.5) return;
+    let word = null, cut = item.cut;
+    for (const w of item.words) { const c = cutFor(w.text); if (c && !cut) { cut = MILD[profile.tone]?.[c] || c; word = w; } }
+    if (!cut || (!item.cut && next.start - last < spread)) { delete item.cut; return; }
+    last = next.start;
+    item.cut = null;
+    next.cut = { name: cut, from: Math.max(next.start - 1.5, (word || item.words.at(-1)).start + .12) };
+  });
   return show;
 }

@@ -4,6 +4,7 @@
 // frame before. That's why scrubbing works, and why the video matches the preview.
 import { AIR } from './air.js';
 import { BREAKS } from './breaks.js';
+import { CUTS } from './cuts.js';
 import { drawGrid } from './grid.js';
 import { arrange } from './layout.js';
 import { clean, drawWord, measure, STYLES } from './letters.js';
@@ -99,6 +100,8 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     };
   }).filter(i => i.kind === 'break' || i.words.length);
 
+  items.forEach((item, i) => { if (item.cut && items[i - 1]) items[i - 1].leaves = false; }); // the transition takes it away instead
+
   const indexAt = t => {
     let lo = 0, hi = items.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (items[m].start - (items[m].kind === 'line' ? LEAD : 0) <= t) lo = m + 1; else hi = m; }
@@ -143,11 +146,11 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
 
   function drawLine(ctx, W, H, t, line, before) {
     background(ctx, W, H, t, line, before);
-    if (t > line.end) return; // sung, but the next line isn't due yet
+    if (t > line.end && line.leaves !== false) return; // sung, but the next line isn't due yet
 
     const { pal, words, style, layout, seed } = line, size = `${W}x${H}`;
     if (!line.places.has(size)) line.places.set(size, arrange(line, W, H));
-    const places = line.places.get(size), beat = audio.pulse(t), leave = clamp((t - line.end + move.out) / move.out);
+    const places = line.places.get(size), beat = audio.pulse(t), leave = line.leaves === false ? 0 : clamp((t - line.end + move.out) / move.out);
     const current = words.findLastIndex(w => w.start - LEAD <= t);
 
     ctx.save();
@@ -242,23 +245,58 @@ export function createFilm({ audio, timeline, profile, title = '', artist = '' }
     return cards.get(key);
   }
 
+  const pads = new Map();
+  /** Spare canvases for the transitions, wiped before use. */
+  function pad(name, W, H) {
+    const key = `${name}${W}x${H}`;
+    if (!pads.has(key)) { const c = new OffscreenCanvas(W, H); pads.set(key, [c, c.getContext('2d', { willReadFrequently: true })]); }
+    const [c, x] = pads.get(key);
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.clearRect(0, 0, W, H);
+    return [c, x];
+  }
+  const LENGTH = { heavy: .85, bold: .7, party: .65 }[mood] || 1.3; // how long the second half of a cut takes
+  function transition(ctx, W, H, t, i) {
+    const item = items[i], next = items[i + 1], calm = Math.min(1, move.beat) < .6 ? 1 : 0;
+    const about = (which, now) => ({ pal: which.pal, seed: which.seed & 0xffff, t: now, calm, scratch: (name = 'scratch', w = W, h = H) => pad(name, w, h) });
+    if (next?.cut && t >= next.cut.from) { // on its way
+      const change = next.start - (next.kind === 'line' ? LEAD : 0);
+      ctx.save(); CUTS[next.cut.name].before?.(ctx, W, H, clamp((t - next.cut.from) / (change - next.cut.from)), about(items[i] || next, t)); ctx.restore();
+    }
+    const began = item && item.start - (item.kind === 'line' ? LEAD : 0), k = item?.cut ? (t - began) / LENGTH : 1;
+    if (k < 1 && i > 0) {
+      const c = about(items[i - 1], t);
+      let picture;
+      c.old = () => { // the last moment of the line before, drawn once per frame at most
+        if (!picture) { const [canvas, x] = pad('old', W, H); picture = canvas; const then = Math.min(began - .002, items[i - 1].end - move.out - .01); scene(x, W, H, Math.max(items[i - 1].start, then), i - 1); }
+        return picture;
+      };
+      ctx.save(); CUTS[item.cut.name].after(ctx, W, H, Math.max(0, k), c); ctx.restore();
+    }
+  }
+
+  function scene(ctx, W, H, t, i) {
+    const item = items[i];
+    if (!item) {
+      const { pal } = items[0] || { pal: palettes[0] };
+      drawGrid(ctx, W, H, { now: { scene: 'idle', color: mix(pal.bg, pal.fg, .4) }, bg: pal.bg, flow: audio.flow(t), bass: audio.bass(t), rings: audio.recentBeats(t, 3), dim: .7, count: profile.rows, look: profile.mark });
+    } else if (item.kind === 'line') drawLine(ctx, W, H, t, item, items[i - 1]);
+    else drawBreak(ctx, W, H, t, item);
+  }
+
   return {
     items, indexAt, recipe,
     draw(ctx, W, H, t) {
       ctx.save();
       const i = indexAt(t), item = items[i];
-      if (!item) {
-        const { pal } = items[0] || { pal: palettes[0] };
-        drawGrid(ctx, W, H, { now: { scene: 'idle', color: mix(pal.bg, pal.fg, .4) }, bg: pal.bg, flow: audio.flow(t), bass: audio.bass(t), rings: audio.recentBeats(t, 3), dim: .7, count: profile.rows, look: profile.mark });
-      } else if (item.kind === 'line') drawLine(ctx, W, H, t, item, items[i - 1]);
-      else drawBreak(ctx, W, H, t, item);
+      scene(ctx, W, H, t, i);
 
       // Slow songs come up out of the dark after every change of scene
       const before = items[i - 1];
-      if (move.fade && item && (item.kind === 'break' || before?.kind === 'break' || before?.air !== item.air)) {
+      if (move.fade && item && !item.cut && (item.kind === 'break' || before?.kind === 'break' || before?.air !== item.air)) {
         const dim = 1 - easeOut(clamp((t - item.start + LEAD) / move.fade));
         if (dim > 0) { ctx.globalAlpha = dim; ctx.fillStyle = item.pal.bg; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
       }
+      transition(ctx, W, H, t, i);
       // darker corners pull the eye in
       ctx.drawImage(corners(W, H, item?.pal.paper ? .12 : tone.dark), 0, 0);
       if (tone.grain) grain(ctx, W, H, t, tone.grain);
