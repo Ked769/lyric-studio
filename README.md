@@ -94,8 +94,8 @@ Under "export":
 | file | picture | about, per minute | plays on |
 | --- | --- | --- | --- |
 | small file | 1080p, AV1 | 20 MB | YouTube, Discord, Chrome, VLC, phones from the last few years |
-| small, plays anywhere | 720p, H.264 | 20 MB | everything |
-| best quality | 1080p, H.264 | 60 MB | everything |
+| small, plays anywhere | 720p, H.264 | 17 MB | everything |
+| best quality | 1080p, H.264 | 75 MB | everything |
 
 The small ones leave out the film grain. Noise that changes all the time is the one thing video can't compress.
 `experiments/size.js` has the comparison.

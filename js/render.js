@@ -11,8 +11,8 @@ export const SHAPES = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1
  * The catch is that older phones and WhatsApp can't always play it. scale is for the picture size.
  */
 export const SIZES = {
-  small: { label: 'small file', codec: 'av01.0.08M.08', rate: 4e6, piece: 4, smooth: true },
-  anywhere: { label: 'small, plays anywhere', codec: 'avc1.64002a', rate: 3.6e6, piece: 4, smooth: true, scale: 2 / 3 },
+  small: { label: 'small file', codec: 'av01.0.08M.08', rate: 2.8e6, piece: 4, smooth: true },
+  anywhere: { label: 'small, plays anywhere', codec: 'avc1.64002a', rate: 2.6e6, piece: 4, smooth: true, scale: 2 / 3 },
   best: { label: 'best quality', codec: 'avc1.64002a', rate: 10e6, piece: 2, smooth: false },
 };
 
