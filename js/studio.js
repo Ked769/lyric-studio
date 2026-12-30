@@ -12,7 +12,7 @@ import { buildTimeline, isTimed, linesToAlign, parse, readLyrics, stamp } from '
 import { profileOf } from './profile.js';
 import { TONES } from './tone.js';
 import { renderVideo, SHAPES, SIZES } from './render.js';
-import { endOf, guessSections, sectionIndex, tidy } from './sections.js';
+import { endOf, guessSections, sectionIndex, tidy, VIDEO } from './sections.js';
 import { clamp } from './paint.js';
 import { hearVoice } from './voice.js';
 
@@ -88,7 +88,8 @@ function settle(saved) {
 }
 
 function howItWent() {
-  if (sheet.exact) return `ready. Every word placed on the voice${Math.abs(sheet.info.moved) > .5 ? `, lyrics moved ${sheet.info.moved.toFixed(1)}s to fit` : ''}`;
+  const scenes = song.hears?.scenes || [], film = scenes.length ? `. ${scenes.length === 1 ? 'A scene without singing' : `${scenes.length} scenes without singing`} at ${scenes.map(([a]) => time(a)).join(' and ')}` : '';
+  if (sheet.exact) return `ready. Every word placed on the voice${film}${Math.abs(sheet.info.moved) > .5 ? `, lyrics moved ${sheet.info.moved.toFixed(1)}s to fit` : ''}`;
   const { matched, total, moved } = sheet.info;
   const words = matched ? `ready. ${Math.round(matched / total * 100)}% of words timed from captions` : $('snap').checked ? 'ready. Words timed by listening for the voice' : 'ready';
   return Math.abs(moved) > .5 ? `${words}, lyrics moved ${moved.toFixed(1)}s to fit` : words;
@@ -177,7 +178,8 @@ function rebuild(relook = false) {
     sheet.exact = !!aligned;
   }
   const profile = profileOf(audio, sheet.lines, title, shuffle, $('tone').value, tweak);
-  parts = sections || guessSections(sheet.lines, buffer.duration);
+  parts = sections || guessSections(sheet.lines, buffer.duration, song.hears);
+  if (!sections && footage) for (const p of parts) if (p.name === 'Scene') p.look = { back: { kind: 'video' }, video: { ...VIDEO, filter: 'none', dim: .1 } }; // a scene is best shown as it is
   // Sections in another mood get a profile of their own, and the film needs their colours
   const moods = new Map(), profileFor = tone => { if (!moods.has(tone)) moods.set(tone, profileOf(audio, sheet.lines, title, shuffle, tone, tweak)); return moods.get(tone); };
   // The whole song decides what it looks like. Only the chosen range makes it move.
@@ -269,7 +271,7 @@ async function alignVoice() {
     done = true;
     if (!still()) return;
     if (found.error) throw new Error(found.error);
-    if (found.words) { mine.aligned = { text, ...found }; rebuild(); }
+    if (found.words) { mine.aligned = { text, ...found }; mine.hears = found; rebuild(); }
     if (!rendering && !tapping) say(howItWent());
   } catch (err) {
     done = true;
@@ -330,7 +332,7 @@ async function useFootage(blob, name) {
   dropFootage();
   footage = { blob, info, video, name };
   video.onseeked = () => { if (!playing) paint(); };
-  editor.show(); paint();
+  if (!sections && parts.some(p => p.name === 'Scene')) rebuild(true); else { editor.show(); paint(); }
 }
 async function getFootage() {
   if (fetching || !song) return;

@@ -93,6 +93,8 @@ export function readLyrics(text, duration, { aligned = null, voice = null, heard
     if (words.length) lines.push({ ...l, words, limit: raw[i + 1]?.time ?? duration });
     else if (l.tags.length) tagged.push({ time: l.time, tags: l.tags });
   });
+  const said = aligned?.words.filter(w => w.length);
+  if (aligned) for (let i = lines.length - 1; i >= 0; i--) if (aligned.words[i]?.length === 0) lines.splice(i, 1); // cut from this version of the song
   const info = { matched: 0, total: lines.reduce((n, l) => n + l.words.length, 0), moved: 0 };
 
   let anchors = null;
@@ -132,7 +134,7 @@ export function readLyrics(text, duration, { aligned = null, voice = null, heard
 
   lines.forEach((l, i) => {
     const marks = [...l.body.matchAll(/<(\d+):(\d+(?:\.\d+)?)>\s*([^<]*)/g)], limit = Math.min(duration, l.limit);
-    const exact = !marks.length && aligned?.words[i];
+    const exact = !marks.length && said?.[i];
     const placed = !marks.length && !exact && voice && !guessed && alignWords(voice, l.words, l.time, limit, pace, { heard: anchors?.[i] || [], trust: 1 });
     if (marks.length) l.timed = marks.flatMap(m => splitWords(m[3]).map(text => ({ text, start: seconds(m[1], m[2]) })));
     else if (exact) { l.timed = l.words.map((text, w) => ({ text, start: exact[w][0] })); l.tail = Math.max(exact.at(-1)[1] + .1, exact.at(-1)[0] + .35); }
@@ -216,7 +218,7 @@ export function buildTimeline({ lines, tagged }, audio, song, { only = null, cut
     const parts = [...(tags[0]?.from > start + .5 ? [{ from: start }] : []), ...tags];
     if (!parts.length) parts.push({ from: start });
     parts.forEach((part, p) => {
-      const cuts = cutAtChanges(audio, p ? part.from : start, parts[p + 1]?.from ?? end, tone.hold);
+      const cuts = cutAtChanges(audio, p ? part.from : start, parts[p + 1]?.from ?? end, ['plain', 'video'].includes(look.back?.kind) ? 99 : tone.hold); // nothing to cut to there
       cuts.slice(0, -1).forEach((from, i) => {
         const to = cuts[i + 1];
         // how hard is this bit going? Quiet bits get slow curves, drops get tunnels

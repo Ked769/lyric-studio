@@ -17,6 +17,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import talking
 import unround
 
 ROOT = Path(__file__).parent
@@ -293,6 +294,17 @@ def snap(words, voice):
             before = w[0]
 
 
+def whole_level(pcm, frames):
+    """How loud the whole recording is at every look, on the same scale as the voice."""
+    import numpy as np
+    x = np.frombuffer(pcm, "<i2").reshape(-1, 2).astype(np.float32).mean(1) / 32768
+    x = x[:len(x) // 3 * 3].reshape(-1, 3).mean(1)  # a rough 14.7 kHz is fine for loudness
+    spots = np.arange(frames) * STEP * RATE / 3
+    total = np.concatenate(([0.], np.cumsum(x.astype(np.float64) ** 2)))
+    a, b = (np.clip(spots + side * RATE / 3, 0, len(x)).astype(int) for side in (-1, 1))
+    return np.sqrt((total[b] - total[a]) / np.maximum(1, b - a))
+
+
 def singing(voice, frames):
     """0 to 1 for every look of the aligner: is there clearly a voice?"""
     import numpy as np
@@ -302,12 +314,23 @@ def singing(voice, frames):
 
 
 def align(pcm, lines):
-    """lines: [{"words": [...], "start": s, "limit": s}]. Returns starts, ends and how sure we are, per word."""
+    """lines: [{"words": [...], "start": s, "limit": s}]. Returns starts, ends and how sure we are, per word (nothing
+    for a line that isn't in there), and where the scenes without singing are."""
     import numpy as np
     letters, voice = listen(pcm)
     key = hashlib.sha1(pcm).hexdigest()[:16]
     vocab = json.loads((MODELS / "vocab.json").read_text(encoding="utf8"))
     T = len(letters)
+
+    # The video may have scenes in it that the lyrics know nothing about, so first find every line's own place
+    spelled = [np.array([vocab[ch] for word in line["words"] for ch in spell(word) or "" if ch in vocab] or [vocab["a"]]) for line in lines]
+    places, film = talking.find_lines(letters, voice, lines, spelled, whole_level(pcm, T))
+    for a, b in film:  # nobody sings during a scene
+        letters[int(a / STEP):int(b / STEP), 4:] -= 4
+    if places is not None:
+        ends = list(places[1:]) + [T * STEP]
+        lines = [{"words": l["words"], "start": float(s), "limit": float(max(s + .3, e))} for l, s, e in zip(lines, places, ends)]
+
     # "Anything goes": lets the path sit out oohs, ad-libs and the crowd between two lines
     anything = np.maximum(letters[:, 4:].max(1), letters[:, 0]) - 1.2
     letters = np.concatenate([letters, anything[:, None]], 1)
@@ -349,7 +372,12 @@ def align(pcm, lines):
         out = [[[round(float(words[n, w][0]), 3), round(float(words[n, w][1]), 3), round(float(np.mean(words[n, w][2])), 2)]
                 for w in range(len(line["words"]))] for n, line in enumerate(lines)]
         snap(out, voice)
-        return {"shift": round(shift, 2), "words": out, "key": key}
+        # The film may have cut a line where the scene is. It had to go somewhere, but nobody sings it
+        for n, line in enumerate(out):
+            a, b = line[0][0], line[-1][1]
+            if sum(max(0, min(b, y) - max(a, x)) for x, y in film) > .6 * (b - a):
+                out[n] = []
+        return {"shift": round(shift, 2), "words": out, "key": key, "scenes": film, "empty": talking.empty(voice, T, film), "jumps": places is not None}
 
     def line_starts(path):
         seen = {}

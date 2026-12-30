@@ -69,6 +69,7 @@ Then turn that into changes:
 - line_tags for only a handful of lines in the whole song, the ones that matter most. Avoid the layout "big". Use a transition tag only on a word that truly calls for it.
 - Quiet sections move less, loud ones more.
 - Use the original video only if footage says it is loaded, and at most for a few sections.
+- A section called "Scene" is a piece of film without singing, usually people talking. Keep it still and out of the way: the original video with filter none and dim .1 if footage is loaded, otherwise plain with little motion.
 - Don't touch the lyrics, their timing, or section names.
 
 Keep restraint: contrast between sections is worth more than effects in all of them. In your reply, tell the person your idea for the song in two or three plain sentences, without listing the changes."""
